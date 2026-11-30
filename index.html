@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#120c14">
+  <meta name="description" content="Emberlight: an idle tap RPG. You are the last Lantern, burning back the Hush.">
+  <title>Emberlight</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏮</text></svg>">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="hud">
+    <div class="hud-item" title="Gold"><span class="hud-icon">🪙</span><span id="hud-gold">0</span></div>
+    <div class="hud-title">🏮 Emberlight</div>
+    <div class="hud-item" title="Starshards"><span class="hud-icon">🌟</span><span id="hud-shards">0</span></div>
+  </header>
+
+  <main class="layout">
+    <section class="battle" aria-label="Battle">
+      <div class="stagebar">
+        <div>
+          <div class="stage-name"><span id="stage-num">Stage 1</span> · <span id="region-name">Ashen Meadow</span></div>
+          <div class="stage-sub" id="stage-sub">Enemy 1 / 10</div>
+        </div>
+        <button class="btn small" id="btn-boss" type="button">⚔️ Fight boss</button>
+      </div>
+
+      <div class="arena" id="arena">
+        <canvas id="canvas" aria-label="Tap to attack"></canvas>
+        <div class="enemy-ui">
+          <div class="enemy-name" id="enemy-name">Wisp</div>
+          <div class="bar hp"><div class="fill" id="hp-fill"></div><span id="hp-text">0</span></div>
+          <div class="bar timer" id="timer-bar" hidden><div class="fill" id="timer-fill"></div><span id="timer-text">30s</span></div>
+        </div>
+        <div class="tap-hint" id="tap-hint">Tap to flare!</div>
+      </div>
+
+      <div class="dpsline">
+        <span title="Damage per tap">👆 <b id="stat-tap">0</b></span>
+        <span title="Kindred damage per second">🔥 <b id="stat-dps">0</b>/s</span>
+        <span title="Crit chance">💢 <b id="stat-crit">0%</b></span>
+      </div>
+
+      <div class="skills" id="skills"></div>
+
+      <div class="offline-toggle" role="radiogroup" aria-label="While you're away">
+        <span class="label">While away:</span>
+        <button type="button" class="seg" data-mode="push" role="radio">🔥 Push</button>
+        <button type="button" class="seg" data-mode="farm" role="radio">🌾 Farm</button>
+        <button type="button" class="info" id="btn-offline-info" aria-label="What does this do?">?</button>
+      </div>
+    </section>
+
+    <section class="panel" aria-label="Menu">
+      <nav class="tabs" role="tablist">
+        <button type="button" role="tab" data-tab="upgrades" class="active">🏮 Kindred</button>
+        <button type="button" role="tab" data-tab="gear">🎒 Gear <span class="badge" id="gear-badge" hidden></span></button>
+        <button type="button" role="tab" data-tab="relics">🌅 Dawn</button>
+        <button type="button" role="tab" data-tab="more">☰ More</button>
+      </nav>
+      <div class="tab-body" id="tab-upgrades"></div>
+      <div class="tab-body" id="tab-gear" hidden></div>
+      <div class="tab-body" id="tab-relics" hidden></div>
+      <div class="tab-body" id="tab-more" hidden></div>
+    </section>
+  </main>
+
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+  <div class="modal-back" id="modal" hidden>
+    <div class="modal" role="dialog" aria-modal="true">
+      <div id="modal-body"></div>
+      <div class="modal-actions" id="modal-actions"></div>
+    </div>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

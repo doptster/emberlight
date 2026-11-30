@@ -1,0 +1,11 @@
+{
+  "name": "emberlight",
+  "private": true,
+  "type": "module",
+  "description": "Emberlight, an original tap-to-attack idle RPG. No build step: open index.html via any static server.",
+  "scripts": {
+    "serve": "python3 -m http.server 8080",
+    "sim": "node tools/balance-sim.js",
+    "test": "node tools/e2e.js"
+  }
+}

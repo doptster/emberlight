@@ -17,8 +17,9 @@ The world has gone quiet under the **Hush**, a living fog that swallows every li
   | 🗡️ Thief | High crit; crits pickpocket gold | 🥷 Assassin (Ambush: first hit on each enemy ×5) or 🎭 Trickster (+50% gold and gear drops) |
 
   The skill tree is a diagram: skills unlock when the skills above them are learned, and each tree ends in a capstone (Whirlwind, Arcane Echo, Shadow Purse, and more for advanced classes). You earn one skill point per 10 hero levels, and each Dawn lets you switch class for free.
-- **Animated hero:** seen from behind as they face the Hush, with keyframed slashes, casts and dashes, blade trails, afterimages and impact effects.
-- **Visible gear:** Weapon, Helmet, Armor, Boots and Ring. Everything you equip is drawn on your hero, colored by rarity.
+- **Animated hero:** a jointed figure seen from behind as they face the Hush. Each class holds a fighting stance and attacks with keyframed slashes, casts and dashes, plus blade trails, afterimages and impact effects.
+- **Living Kindred:** each spirit is a drawn creature with its own spot and attack: the Forge Toad's tongue, the Comet Owl's dive, the Hearth Golem's boulder, the Star Whale's star rain, and more.
+- **Visible gear:** Weapon, Helmet, Armor, Boots and Ring. Everything you equip is drawn on your hero: the item's name sets its shape (Saber, Broadsword, Kris, Barbute, Hauberk...) and its material sets its color.
 - **Kindred:** 8 fire spirits (Moth Scout → Star Whale) that deal damage every second. Milestone levels multiply their damage.
 - **Stages and regions:** 10 enemies per stage, across six regions that shift color from Ashen Meadow to The Hush Heart.
 - **Boss timer:** every 5th stage is a named Hush boss to beat within 30s. If you fail, you farm the stage before it until you're ready.
@@ -51,6 +52,7 @@ Then open http://localhost:8080.
 | `js/classes.js` | Classes, advanced classes and skill trees |
 | `js/hero-art.js` | Hero sprite drawn in code (front and back), with equipped gear |
 | `js/anim.js` | Attack animations: keyframed poses and easing |
+| `js/kindred-art.js` | The Kindred creatures, their idle life and attacks |
 | `js/offline.js` | Offline Push/Farm simulation |
 | `js/loot.js` | Gear drops and stats |
 | `js/state.js` | Save, load and migrations |

@@ -1,8 +1,53 @@
-# Status: Emberlight v3 (animation + skill tree diagram)
+# Status: Emberlight v4 (living Kindred, gear looks, fighting stance)
 
 _Last updated by Claude while you were away._
 
-## ✅ New in v3 (your feedback)
+## ✅ New in v4 (your feedback)
+1. **Changing gear changes how you look.** Every item now shows its own shape and material, not just its rarity color.
+   - **Shape comes from the item's name:**
+     - Longsword, Broadsword (wide) or Saber (curved, knuckle guard)
+     - Staff (orb), Wand (star) or Scepter (crystal)
+     - Dagger, Kris (wavy) or Stiletto (needle-thin)
+     - Helm, Barbute (T-slit) or Sallet (swept tail)
+     - Hat, Hood or Circlet
+     - Cowl, Hood with scarf, or Mask
+     - Cuirass, Hauberk (chainmail) or Plate (big pauldrons)
+     - Robe, Vestment (sash) or Mantle
+     - Jerkin, Leathers (X straps) or Vest
+     - Boots, tall Greaves or low shoes
+   - **Material comes from the adjective:**
+     - Leather is brown, Iron is grey, Silver is pale, Hardened is deep blue.
+     - Runed is violet, Gilded is lilac-gold, Dawnforged is orange and Everlit is gold.
+
+   This shows on the battlefield and in the gear paper doll.
+2. **The Kindred are alive.** The emoji are replaced by drawn creatures, each with a home on the battlefield, idle behavior and its own attack:
+   - 🐸 **Forge Toad** sits on the ground, breathes and blinks, puffs its throat and **lashes out with its tongue**.
+   - 🕯️ **Candle Knight** stands guard with a toothpick sword; its flame flares and lobs a fireball.
+   - 🦋 **Moth Scout** flutters near you and darts in to dust the enemy.
+   - 🦉 **Comet Owl** hovers on beating wings and dives with a comet tail.
+   - 🦊 **Ember Fox** sits with a flicking flame-tipped tail and leaps through the enemy.
+   - 🗿 **Hearth Golem** raises its fist, slams the ground (shockwave, small shake) and hurls a molten boulder.
+   - 🦌 **Aurora Stag** grazes, then sends a ribbon of aurora light from its glowing antlers.
+   - 🐋 **Star Whale** swims slowly through the sky and spouts stars that rain on the enemy.
+
+   Their attacks are visual only: their damage is still the steady Kindred damage per second.
+3. **The hero has a real fighting stance and bigger attacks.** The hero is now a jointed figure (hips, knees, elbows, a twisting torso). Each class holds a guard between attacks:
+   - Swordsman: sword up and forward
+   - Mage: staff planted, off hand glowing
+   - Thief: low crouch with reverse-grip daggers
+
+   Attacks are longer and more dramatic:
+   - full-body slashes with a lunge
+   - an overhead chop with a jump
+   - an iaido draw
+   - a shield bash
+   - staff casts
+   - dash-stabs with afterimages
+   - the Assassin's vanish-and-leap
+
+   After every swing the hero returns to the guard. Front portraits use the same figure, so they match the battlefield.
+
+## ✅ From v3
 1. **The hero faces the enemy:** on the battlefield you now see them from behind, with a flowing cape, the back of their helmet or hat, and a lantern on the belt. Portraits (Hero tab, gear screen, class picker) still show the front.
 2. **Smooth attack animations.** Every attack has a wind-up, strike, follow-through and recover, blended with easing so fast taps and Auto chain into each other instead of snapping back.
    - Swordsman: alternating diagonal slashes with a glowing blade trail (colored by weapon rarity), and every 3rd hit is an overhead chop. Samurai iaido is a crouched draw and a lunging cut with afterimages; Crusader adds a shield bash every 4th hit.

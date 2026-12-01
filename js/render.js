@@ -7,6 +7,7 @@ import { KINDRED } from './data.js';
 import { fmt } from './format.js';
 import { drawHeroBack, lookFromState } from './hero-art.js';
 import { Animator } from './anim.js';
+import { KindredScene } from './kindred-art.js';
 
 export class Renderer {
   constructor(canvas, game) {
@@ -22,9 +23,9 @@ export class Renderer {
     this.flash = 0;
     this.enemyScale = 1;
     this.t = 0;
-    this.kindredShot = 0;
     this.slashes = [];
     this.anim = new Animator();
+    this.kin = new KindredScene();
     this.atkN = 0;
     this.trail = [];
     this.ghosts = [];
@@ -172,10 +173,14 @@ export class Renderer {
     ctx.fillStyle = lg; ctx.fillRect(0, 0, w, h);
 
     this.drawFog(dt, reg, 0.5);
+    const kin = this.kindredInfo(st);
+    this.kin.update(dt, kin);
+    this.kin.draw(ctx, kin, 0);           // sky: Star Whale behind everything
     this.drawEnemy(dt, reg);
-    this.drawKindred(dt, lp, true);
+    this.kin.draw(ctx, kin, 1);           // back row
+    this.kin.draw(ctx, kin, 2);           // mid row
     if (st.hero.cls) this.drawHeroAnimated(dt, st);
-    this.drawKindred(dt, lp, false);
+    this.kin.draw(ctx, kin, 3);           // front row and their projectiles
     this.drawOrbs(dt);
     this.drawSlashes(dt);
     this.drawBolts(dt);
@@ -196,12 +201,14 @@ export class Renderer {
     const k = this.reduced ? 0.3 : 1;
     const H = this.heroH, p = this.heroPos;
     const lunge = (pose.lunge || 0) * k;
-    return { x: p.x, y: p.y - lunge * H * 0.32, H: H * (1 - lunge * 0.2) };
+    // lunging toward the enemy: move up the screen and shrink with depth
+    return { x: p.x, y: p.y - lunge * H * 0.3, H: H * (1 - lunge * 0.18) };
   }
 
   drawHeroAnimated(dt, st) {
     const { ctx } = this;
     const look = lookFromState(st);
+    this.anim.setFamily(look.family);
     const pose = this.anim.update(dt);
     // afterimages for dashes
     if (this.anim.ghosts) {
@@ -255,7 +262,7 @@ export class Renderer {
     for (const p of this.trail) p.age += dt;
     this.trail = this.trail.filter(p => p.age < LIFE);
     if (this.trail.length < 2) return;
-    const col = { common: '255,255,255', rare: '160,210,255', epic: '215,175,255', mythic: '255,210,140' }[look.gear.weapon] || '255,240,215';
+    const col = { common: '255,255,255', rare: '160,210,255', epic: '215,175,255', mythic: '255,210,140' }[look.gear.weapon && look.gear.weapon.r] || '255,240,215';
     const inner = p => ({ x: p.gx + (p.tx - p.gx) * 0.45, y: p.gy + (p.ty - p.gy) * 0.45, age: p.age });
     const outer = p => ({ x: p.tx, y: p.ty, age: p.age });
     const cr = (pts, steps) => {
@@ -423,36 +430,26 @@ export class Renderer {
     this.slashes = this.slashes.filter(s => s.life > 0);
   }
 
-  // Kindred orbit the hero; drawn in two passes so they circle behind and in front.
-  drawKindred(dt, lp, back) {
-    const { ctx } = this;
-    const st = this.game.st;
-    const owned = KINDRED.map((k, i) => ({ k, lv: st.kindred[i] })).filter(o => o.lv > 0);
-    if (!owned.length) return;
-    ctx.font = '20px system-ui, "Apple Color Emoji", "Segoe UI Emoji"';
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    const R = Math.min(this.heroH * 0.55, this.w * 0.32);
-    const pos = i => {
-      const a = this.t * 0.7 + (i / owned.length) * Math.PI * 2;
-      return { a, x: lp.x + Math.cos(a) * R, y: lp.y - 6 + Math.sin(a) * R * 0.3 };
-    };
-    owned.forEach((o, i) => {
-      const p = pos(i);
-      if ((Math.sin(p.a) < 0) !== back) return;
-      ctx.globalAlpha = back ? 0.7 : 1;
-      ctx.fillText(o.k.icon, p.x, p.y);
-    });
-    ctx.globalAlpha = 1;
-    if (back) return;
-    // occasional ember shots so DPS feels alive
-    this.kindredShot -= dt;
+  kindredInfo(st) {
     const e = st.enemy;
-    if (this.kindredShot <= 0 && e && e.spawnIn <= 0 && e.hp > 0) {
-      this.kindredShot = 0.35;
-      const p = pos(Math.floor(Math.random() * owned.length));
-      const ep = this.enemyPos;
-      this.parts.push({ x: p.x, y: p.y, tx: ep.x, ty: ep.y, homing: true, life: 0.5, max: 0.5, r: 3, col: '#ff9e4d' });
+    if (!this._kinInfo) {
+      this._kinInfo = {
+        impact: (x, y, col, big) => {
+          this.enemyHit = Math.max(this.enemyHit, big ? 0.8 : 0.45);
+          for (let i = 0; i < (big ? 14 : 7); i++) {
+            const a = Math.random() * Math.PI * 2, sp = 40 + Math.random() * 120;
+            this.parts.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 30, life: .45, max: .45, r: 1.5 + Math.random() * 2.5, col });
+          }
+        },
+        shake: n => { if (!this.reduced) this.shake = Math.max(this.shake, n); },
+      };
     }
+    const info = this._kinInfo;
+    info.w = this.w; info.h = this.h; info.heroH = this.heroH;
+    info.enemy = this.enemyPos;
+    info.enemyAlive = !!(e && e.hp > 0 && e.spawnIn <= 0);
+    info.owned = KINDRED.filter((k, i) => st.kindred[i] > 0).map(k => k.id);
+    return info;
   }
 
   drawBolts(dt) {

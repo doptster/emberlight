@@ -2,7 +2,13 @@
 
 _Last updated by Claude while you were away._
 
-## ✅ New in v4 (your feedback)
+## ✅ New: Developer mode
+- **Turn on:** add `#dev` to the URL, or tap the 🏮 Emberlight title 5 times.
+- **What you get:** a 🛠 button opens a panel with one-click switching between all 9 classes (base and advanced, no stage requirement, fresh skill tree), Reset skills, +10 skill points, Max all skills, + Gold, jump to stage 50 or 100, Kindred Lv 50, and an Epic gear set.
+- **Turn off:** Exit dev mode, or `#nodev`.
+- **Your save:** the setting is remembered in your browser and normal players never see it. It changes your real save, so use Export first if you want to keep a run.
+
+## ✅ v4 (your feedback)
 1. **Changing gear changes how you look.** Every item now shows its own shape and material, not just its rarity color.
    - **Shape comes from the item's name:**
      - Longsword, Broadsword (wide) or Saber (curved, knuckle guard)

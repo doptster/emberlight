@@ -5,6 +5,7 @@ import { applyOffline } from './offline.js';
 import { Renderer } from './render.js';
 import { UI } from './ui.js';
 import { SKILLS } from './data.js';
+import { initDev } from './dev.js';
 
 const STEP = 1 / 30;            // fixed simulation step
 const MAX_LIVE_GAP = 5;         // seconds; longer gaps use the offline sim
@@ -20,6 +21,7 @@ function boot(state) {
   ui = new UI(game, hooks);
   // Debug/test handle (used by tools/e2e.js).
   window.emberlight = { game, ui, renderer, applyOffline: s => doOffline(s, true), save };
+  window.emberlight.dev = initDev(game, ui, hooks);
 }
 
 const hooks = {

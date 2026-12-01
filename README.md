@@ -31,6 +31,14 @@ The world has gone quiet under the **Hush**, a living fog that swallows every li
   - 🌾 **Farm:** your Kindred loop your current stage for steady gold.
 - Autosave, plus export/import of your save code. Works on phone and desktop.
 
+## Developer mode (for testing)
+Add `#dev` to the end of the game's URL, or tap the **🏮 Emberlight** title 5 times quickly. A **DEV** badge and a 🛠 button appear. The panel offers:
+- **One-click class switch:** any of the 9 base and advanced classes, with a fresh skill tree and no stage requirement.
+- **Skills:** Reset skills, +10 skill points, Max all skills.
+- **Power:** + Gold, Stage 50 or 100, Kindred Lv 50, Epic gear set.
+
+Turn it off with **Exit dev mode** (or `#nodev`). It's remembered per browser, and it changes your real save, so export your save first if you care about it.
+
 ## Run locally
 There's no build step. ES modules need a local server, so run:
 

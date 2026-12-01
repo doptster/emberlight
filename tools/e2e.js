@@ -369,6 +369,55 @@ async function main() {
   await page.waitForTimeout(400);
   await page.screenshot({ path: path.join(outDir, 'desktop.png') });
 
+  check('normal mode shows no dev UI', !(await page.isVisible('#dev-btn')) && !(await page.isVisible('#dev-badge')));
+
+  // --- developer mode (fresh context) ---
+  const dctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const dev = await dctx.newPage();
+  dev.on('pageerror', e => errors.push('dev: ' + e.message));
+  await dev.goto(URL + '#dev');
+  await dev.waitForTimeout(500);
+  await dev.click('#modal-actions button');
+  await dev.waitForTimeout(300);
+  await dev.locator('.class-card').nth(0).click();
+  await dev.waitForTimeout(200);
+  check('dev mode: #dev shows the badge and the 🛠 button', await dev.isVisible('#dev-btn') && await dev.isVisible('#dev-badge'));
+  await dev.click('#dev-btn');
+  check('dev panel lists all 9 classes', (await dev.locator('#dev-classes .btn').count()) === 9);
+  const DS = () => dev.evaluate(() => { const g = window.emberlight.game; return { cls: g.st.hero.cls, adv: g.st.hero.adv, tree: g.st.hero.tree, sp: g.skillPoints() }; });
+  await dev.evaluate(() => { const g = window.emberlight.game; g.st.tapLevel = 60; g.refresh(); g.buyNode('blade'); });
+  await dev.locator('#dev-classes .btn', { hasText: 'Witch' }).click();
+  let d = await DS();
+  check('dev: one click switches to Witch with a fresh tree', d.cls === 'mage' && d.adv === 'witch' && Object.keys(d.tree).length === 0, JSON.stringify(d));
+  await dev.waitForTimeout(200);
+  await dev.screenshot({ path: path.join(outDir, 'dev-panel.png') });
+  await dev.locator('#dev-classes .btn', { hasText: 'Assassin' }).click();
+  d = await DS();
+  check('dev: switch across families to Assassin', d.cls === 'thief' && d.adv === 'assassin');
+  const sp0 = d.sp;
+  await dev.locator('#dev-skills .btn', { hasText: '+10' }).click();
+  d = await DS();
+  check('dev: +10 skill points', d.sp === sp0 + 10, `${sp0} -> ${d.sp}`);
+  await dev.locator('#dev-skills .btn', { hasText: 'Max all' }).click();
+  d = await DS();
+  check('dev: Max all skills fills the tree including capstones', d.tree.purse === 1 && d.tree.exec === 1 && d.tree.knives === 10, JSON.stringify(d.tree));
+  await dev.locator('#dev-skills .btn', { hasText: 'Reset' }).click();
+  d = await DS();
+  check('dev: Reset skills empties the tree', Object.keys(d.tree).length === 0);
+  await dev.locator('#dev-power .btn', { hasText: 'Stage 100' }).click();
+  await dev.locator('#dev-power .btn', { hasText: 'Epic gear' }).click();
+  const pw = await dev.evaluate(() => { const g = window.emberlight.game; return { stage: g.st.stage, eq: Object.values(g.st.equipped).filter(x => x != null).length }; });
+  check('dev: stage jump and epic gear set', pw.stage === 100 && pw.eq === 5, JSON.stringify(pw));
+  await dev.evaluate(() => window.emberlight.save());
+  await dev.goto(URL);
+  await dev.waitForTimeout(600);
+  check('dev mode is remembered after reload', await dev.isVisible('#dev-btn'));
+  check('dev mode: hero stays visible above the open panel', await dev.evaluate(() => { document.getElementById('dev-btn').click(); const a = document.getElementById('arena').getBoundingClientRect(), p = document.getElementById('dev-sheet').getBoundingClientRect(); document.querySelector('#dev-foot .btn').click(); return p.top >= a.bottom - 40; }));
+  await dev.click('#dev-btn');
+  await dev.locator('#dev-foot .btn', { hasText: 'Exit' }).click();
+  check('Exit dev mode hides the dev UI', !(await dev.isVisible('#dev-btn')) && !(await dev.isVisible('#dev-badge')));
+  await dctx.close();
+
   check('no console errors', errors.length === 0, errors.join(' | '));
   await browser.close();
 }

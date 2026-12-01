@@ -279,3 +279,16 @@ textarea { width: 100%; min-height: 90px; background: var(--bg); color: var(--te
 .nd-text { margin: 8px 0; font-size: 14px; }
 .nd-lock { margin: 0 0 8px; color: #ffb3b3; font-size: 13px; }
 .node-detail .btn-row { margin: 0; align-items: center; }
+
+/* ---------- dev mode ---------- */
+.dev-badge { margin-left: 6px; font-size: 10px; font-weight: 800; letter-spacing: .5px; background: #3a7a3a; color: #dfffd8; border-radius: 6px; padding: 2px 5px; vertical-align: middle; }
+.dev-btn { position: fixed; right: max(14px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom)); z-index: 25; width: 48px; height: 48px; border-radius: 50%; border: 2px solid #8fe388; background: #1f3320; font-size: 22px; cursor: pointer; box-shadow: 0 6px 20px #000a; }
+.dev-sheet { position: fixed; left: 8px; right: 8px; bottom: max(8px, env(safe-area-inset-bottom)); z-index: 26; max-height: min(44vh, 380px); overflow-y: auto; background: #18231a; border: 1px solid #4a7a4a; border-radius: 14px; padding: 10px 12px; box-shadow: 0 12px 40px #000c; }
+@media (min-width: 900px) { .dev-sheet { left: auto; right: 16px; width: 440px; max-height: 70vh; } }
+.dev-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+.dev-label { font-size: 12px; color: var(--muted); margin: 8px 0 5px; }
+.dev-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.dev-grid .btn { min-height: 34px; font-size: 12px; padding: 5px 4px; }
+.dev-sheet .btn.small { min-height: 34px; }
+.dev-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.dev-foot { margin-top: 10px; justify-content: flex-end; }

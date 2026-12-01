@@ -30,6 +30,7 @@ export function newState() {
     equipped: { weapon: null, helmet: null, armor: null, boots: null, ring: null },
     hero: { cls: null, adv: null, tree: {}, switchPending: false },
     autoTap: false,
+    dev: { spBonus: 0 },  // dev-mode only: bonus skill points for testing
     combat: { combo: 0, lastTapAt: -99, mana: 0, tapCount: 0, venom: 0 },
     nextItemId: 1,
     shards: 0,
@@ -493,6 +494,22 @@ export class Game {
   }
 
   respec() { this.st.hero.tree = {}; this.refresh(); this.emit('tree'); }
+
+  // Dev mode: switch straight to any base or advanced class, skipping the
+  // stage requirement, with a fresh skill tree.
+  devSetClass(cls, adv = null) {
+    if (!CLASSES[cls]) return false;
+    if (adv && (!ADVANCED[adv] || ADVANCED[adv].base !== cls)) return false;
+    this.chooseClass(cls);
+    const h = this.st.hero;
+    h.adv = adv;
+    h.tree = {};
+    h.switchPending = false;
+    this.refresh();
+    this.emit('class', cls);
+    this.emit('tree');
+    return true;
+  }
 
   setAutoTap(on) { this.st.autoTap = !!on; this.emit('auto', this.st.autoTap); }
 

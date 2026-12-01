@@ -192,7 +192,7 @@ export function classMods(hero) {
 }
 
 export function skillPointsTotal(st) {
-  return Math.floor(st.tapLevel / SP_PER_LEVELS) + (st.hero.adv ? ADVANCE_BONUS_SP : 0);
+  return Math.floor(st.tapLevel / SP_PER_LEVELS) + (st.hero.adv ? ADVANCE_BONUS_SP : 0) + ((st.dev && st.dev.spBonus) || 0);
 }
 export function skillPointsSpent(hero) {
   return treeNodes(hero).reduce((a, n) => a + Math.min(n.max, hero.tree[n.id] || 0), 0);

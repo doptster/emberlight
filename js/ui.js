@@ -10,7 +10,7 @@ import {
   relicLevel, shardsForDawn, skillActive, milestoneMult,
 } from './game.js';
 import { formatStat, equippedItems } from './loot.js';
-import { CLASSES, ADVANCED, ADVANCE_STAGE, AUTO_TAP_RATE, classDef, advDef, treeNodes } from './classes.js';
+import { CLASSES, ADVANCED, ADVANCE_STAGE, AUTO_TAP_RATE, classDef, advDef, treeNodes, nodeUnlocked, missingReqs } from './classes.js';
 import { drawHero, lookFromState } from './hero-art.js';
 import { fmt, fmtTime, pct } from './format.js';
 
@@ -70,7 +70,12 @@ export class UI {
     game.on('autoSalvage', () => { this.gearDirty = true; });
     game.on('class', () => { this.heroDirty = true; this.gearDirty = true; });
     game.on('advance', id => { this.heroDirty = true; this.toast(`⭐ You are now a <b>${ADVANCED[id].name}</b>!`, 3500); });
-    game.on('tree', () => { this.heroDirty = true; });
+    game.on('tree', () => { this.treeSig = ''; });
+    game.on('jackpot', g => this.toast(`🎰 <b>Jackpot!</b> +${fmt(g)} gold`));
+    if (game.st.hero.treeRefunded) {
+      game.st.hero.treeRefunded = false;
+      setTimeout(() => this.toast('🌳 The skill tree is now a diagram with prerequisites. Your skill points were refunded, so spend them again in the Hero tab.', 6000), 800);
+    }
     this.heroDirty = true;
 
     const panel = document.querySelector('.panel');
@@ -525,35 +530,131 @@ export class UI {
     resp.addEventListener('click', () => this.confirm('Reset skill points?', 'All points return so you can spend them again. Free.', () => this.game.respec()));
     head.appendChild(resp);
     root.appendChild(head);
-    this.nodeRows = [];
-    let tier = null;
-    for (const n of treeNodes(hero)) {
-      if (n.tier !== tier) {
-        tier = n.tier;
-        root.appendChild(h('div', { class: 'tree-tier' }, tier === 'base' ? `${c.icon} ${c.name}` : `${a.icon} ${a.name}`));
-      }
-      const row = h('div', { class: 'card node' });
-      row.innerHTML = `<div class="mid"><div class="nm"><span>${n.name}</span><span class="lv"></span></div><div class="sub">${n.text} per rank</div><div class="pips">${'<i></i>'.repeat(n.max)}</div></div>`;
-      const b = h('button', { type: 'button', class: 'btn small' }, '+1');
-      b.addEventListener('click', () => this.game.buyNode(n.id));
-      row.appendChild(b);
-      root.appendChild(row);
-      this.nodeRows.push({ n, b, lv: row.querySelector('.lv'), pips: [...row.querySelectorAll('.pips i')] });
+    // Diagram: one SVG per tier (base class, then advanced), redrawn only when
+    // ranks or points change so taps never land on a replaced element.
+    this.treeFigs = [];
+    const tiers = [{ id: 'base', label: `${c.icon} ${c.name}` }];
+    if (a) tiers.push({ id: 'adv', label: `${a.icon} ${a.name}` });
+    for (const t of tiers) {
+      root.appendChild(h('div', { class: 'tree-tier' }, t.label));
+      const fig = h('div', { class: 'tree-fig', 'data-tier': t.id });
+      fig.addEventListener('click', e => {
+        const g = e.target.closest && e.target.closest('[data-node]');
+        if (g) { this.selNode = g.getAttribute('data-node'); this.treeSig = ''; this.updateHeroButtons(); }
+      });
+      fig.addEventListener('keydown', e => {
+        const g = e.target.closest && e.target.closest('[data-node]');
+        if (g && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); this.selNode = g.getAttribute('data-node'); this.treeSig = ''; this.updateHeroButtons(); }
+      });
+      root.appendChild(fig);
+      this.treeFigs.push({ tier: t.id, fig });
+      if (!this.treeRO) this.treeRO = new ResizeObserver(() => { this.treeSig = ''; this.updateHeroButtons(); });
+      this.treeRO.observe(fig);
     }
+    if (!a) root.appendChild(h('p', { class: 'help' }, `⭐ Advance at stage ${ADVANCE_STAGE} to unlock a second branch of the tree.`));
+    this.nodeDetail = h('div', { class: 'node-detail' });
+    root.appendChild(this.nodeDetail);
+    const nodes = treeNodes(hero);
+    if (!this.selNode || !nodes.some(n => n.id === this.selNode)) this.selNode = nodes[0].id;
+    this.treeSig = '';
     this.updateHeroButtons();
   }
 
+  nodeState(n) {
+    const hero = this.game.st.hero;
+    const rank = hero.tree[n.id] || 0;
+    if (rank >= n.max) return 'maxed';
+    if (rank > 0) return 'ranked';
+    return nodeUnlocked(hero, n) ? 'open' : 'locked';
+  }
+
+  drawTree(fig, tier) {
+    const hero = this.game.st.hero;
+    const nodes = treeNodes(hero).filter(n => n.tier === tier);
+    const W = Math.max(280, fig.clientWidth);
+    const rows = Math.max(...nodes.map(n => n.pos[1])) + 1;
+    const tw = Math.min(112, W / 3 - 10), th = 70, gap = 34;
+    const H = rows * th + (rows - 1) * gap + 8;
+    fig.style.height = H + 'px';
+    const cx = col => (W / 6) * (1 + col * 2);
+    const cy = row => 4 + row * (th + gap);
+    const byId = Object.fromEntries(nodes.map(n => [n.id, n]));
+    let edges = '';
+    for (const n of nodes) {
+      const parents = [...(n.req || []), ...(n.reqAny || [])].filter(id => byId[id]);
+      for (const pid of parents) {
+        const p = byId[pid];
+        const x1 = cx(p.pos[0]), y1 = cy(p.pos[1]) + th, x2 = cx(n.pos[0]), y2 = cy(n.pos[1]);
+        const lit = (hero.tree[pid] || 0) > 0;
+        const my = (y1 + y2) / 2;
+        edges += `<path class="edge${lit ? ' lit' : ''}" d="M${x1},${y1} C${x1},${my} ${x2},${my} ${x2},${y2}"/>`;
+      }
+      if (n.reqAny && !n.reqAny.some(id => byId[id])) {
+        // advanced root: hangs off the base tree's third row
+        const lit = n.reqAny.some(id => (hero.tree[id] || 0) > 0);
+        edges += `<path class="edge${lit ? ' lit' : ''}" d="M${cx(n.pos[0])},0 L${cx(n.pos[0])},${cy(n.pos[1])}"/>`;
+      }
+    }
+    let tiles = '';
+    for (const n of nodes) {
+      const st = this.nodeState(n), rank = hero.tree[n.id] || 0;
+      const x = cx(n.pos[0]) - tw / 2, y = cy(n.pos[1]);
+      const sel = n.id === this.selNode ? ' sel' : '';
+      // Long names wrap onto two lines at the word nearest the middle.
+      let lines = [n.name];
+      if (n.name.length > 13 && n.name.includes(' ')) {
+        const words = n.name.split(' ');
+        let best = 1, diff = 99;
+        for (let i = 1; i < words.length; i++) {
+          const d = Math.abs(words.slice(0, i).join(' ').length - words.slice(i).join(' ').length);
+          if (d < diff) { diff = d; best = i; }
+        }
+        lines = [words.slice(0, best).join(' '), words.slice(best).join(' ')];
+      }
+      tiles += `<g class="tn ${st}${sel}${n.capstone ? ' cap' : ''}" data-node="${n.id}" role="button" tabindex="0" aria-label="${n.name} ${rank} of ${n.max}">
+        <rect x="${x}" y="${y}" width="${tw}" height="${th}" rx="${n.capstone ? 20 : 12}"/>
+        <text class="ti" x="${x + tw / 2}" y="${y + (lines.length > 1 ? 20 : 24)}">${st === 'locked' ? '🔒' : n.icon}</text>
+        <text class="tl" x="${x + tw / 2}" y="${y + (lines.length > 1 ? 41 : 46)}">${lines.map((l, i) => `<tspan x="${x + tw / 2}" dy="${i ? 12 : 0}">${l}</tspan>`).join('')}</text>
+        <rect class="tb" x="${x + 10}" y="${y + th - 13}" width="${tw - 20}" height="5" rx="2.5"/>
+        <rect class="tf" x="${x + 10}" y="${y + th - 13}" width="${(tw - 20) * rank / n.max}" height="5" rx="2.5"/>
+        <text class="tr" x="${x + tw - 8}" y="${y + 13}">${rank}/${n.max}</text>
+      </g>`;
+    }
+    fig.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" aria-label="Skill tree">${edges}${tiles}</svg>`;
+  }
+
   updateHeroButtons() {
-    if (!this.nodeRows || !$('sp-left')) return;
+    if (!this.treeFigs || !$('sp-left')) return;
     const hero = this.game.st.hero, sp = this.game.skillPoints();
     $('sp-left').textContent = sp;
-    for (const r of this.nodeRows) {
-      const rank = hero.tree[r.n.id] || 0;
-      r.lv.textContent = `${rank} / ${r.n.max}`;
-      r.pips.forEach((p, i) => p.classList.toggle('on', i < rank));
-      r.b.disabled = sp <= 0 || rank >= r.n.max;
-      r.b.textContent = rank >= r.n.max ? 'MAX' : '+1';
+    const sig = JSON.stringify(hero.tree) + sp + this.selNode + this.treeFigs.map(f => f.fig.clientWidth).join();
+    if (sig === this.treeSig) return;
+    this.treeSig = sig;
+    for (const f of this.treeFigs) this.drawTree(f.fig, f.tier);
+    // detail panel for the selected node
+    const n = treeNodes(hero).find(x => x.id === this.selNode);
+    if (!n || !this.nodeDetail) return;
+    const rank = hero.tree[n.id] || 0;
+    const miss = missingReqs(hero, n);
+    const st = this.nodeState(n);
+    this.nodeDetail.innerHTML = `<div class="nd-head"><span class="nd-ic">${n.icon}</span><div><div class="nd-name">${n.name}${n.capstone ? ' <span class="chip">Capstone</span>' : ''}</div>
+      <div class="help">Rank ${rank} / ${n.max}</div></div></div>
+      <p class="nd-text">${n.text}${n.max > 1 ? ' per rank' : ''}.</p>
+      ${miss.length ? `<p class="nd-lock">🔒 Requires: ${miss.join(', ')}</p>` : ''}
+      <div class="btn-row"></div>`;
+    const row = this.nodeDetail.querySelector('.btn-row');
+    const one = h('button', { type: 'button', class: 'btn small' }, rank >= n.max ? 'Maxed' : 'Learn +1');
+    one.disabled = !this.game.canBuyNode(n.id);
+    one.addEventListener('click', () => this.game.buyNode(n.id));
+    row.appendChild(one);
+    if (n.max > 1) {
+      const max = h('button', { type: 'button', class: 'btn small ghost' }, 'Max');
+      max.disabled = one.disabled;
+      max.addEventListener('click', () => { while (this.game.buyNode(n.id)); });
+      row.appendChild(max);
     }
+    if (st === 'locked' && sp > 0) row.appendChild(h('span', { class: 'help' }, 'Learn a skill above it first.'));
+    if (sp <= 0 && rank < n.max) row.appendChild(h('span', { class: 'help' }, 'No points left. Level your hero.'));
   }
 
   updateMeter() {

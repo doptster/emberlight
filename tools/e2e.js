@@ -88,9 +88,30 @@ async function main() {
   await page.click('[data-tab="hero"]');
   await page.waitForTimeout(400);
   const tap0 = (await S()).tap;
-  await page.locator('#tab-hero .node .btn').first().click();
+  check('skill tree renders as a diagram (8 nodes, 1 root open)', (await page.locator('#tab-hero .tn').count()) === 8 && (await page.locator('#tab-hero .tn.open').count()) === 1);
+  check('connector lines drawn', (await page.locator('#tab-hero .edge').count()) >= 8);
+  await page.locator('#tab-hero [data-node="giant"]').click();
+  check('locked node shows its prerequisite', /Requires: Momentum/.test(await page.textContent('.node-detail')));
+  check('locked node cannot be learned', await page.locator('.node-detail .btn', { hasText: 'Learn' }).isDisabled());
+  await page.locator('#tab-hero [data-node="blade"]').click();
+  await page.locator('.node-detail .btn', { hasText: 'Learn' }).click();
+  await page.waitForTimeout(350);
   st = await S();
   check('spend a skill point on Blade Mastery', st.hero.tree.blade === 1 && st.tap > tap0, `sp=${st.sp}`);
+  check('learning the root opens 3 branches', (await page.locator('#tab-hero .tn.open').count()) === 3);
+  const prereq = await page.evaluate(() => {
+    const g = window.emberlight.game;
+    g.st.tapLevel = 200; g.refresh();
+    const r = { capEarly: g.buyNode('whirl') };
+    g.buyNode('moment'); g.buyNode('giant');
+    r.capOneParent = g.buyNode('whirl');
+    g.buyNode('cry'); g.buyNode('wind');
+    r.capBoth = g.buyNode('whirl');
+    return r;
+  });
+  check('capstone needs both parents', prereq.capEarly === false && prereq.capOneParent === false && prereq.capBoth === true, JSON.stringify(prereq));
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: path.join(outDir, 'tree.png'), fullPage: true });
   await page.evaluate(() => { window.emberlight.game.st.maxStage = 50; });
   await page.waitForTimeout(400);
   await page.click('[data-tab="upgrades"]'); await page.click('[data-tab="hero"]');
@@ -101,6 +122,8 @@ async function main() {
   await page.locator('.class-card').nth(1).click();
   st = await S();
   check('advance to Crusader', st.hero.adv === 'crusader' && st.bossTime >= 38, `bossTime=${st.bossTime}`);
+  await page.waitForTimeout(300);
+  check('advanced branch adds 4 nodes to the diagram', (await page.locator('#tab-hero .tn').count()) === 12);
   await page.waitForTimeout(300);
   await page.screenshot({ path: path.join(outDir, 'hero.png') });
   const mech = await page.evaluate(() => {
@@ -124,6 +147,37 @@ async function main() {
   check('Assassin Ambush hits once per enemy', mech.ambush === 1);
   check('Witch stacks Venom', mech.venom === 5);
   check('Samurai Iaido every 8 taps', mech.iaido === 2);
+  const caps = await page.evaluate(() => {
+    const g = window.emberlight.game, out = {};
+    const setup = (cls, adv, nodes) => {
+      g.chooseClass(cls); g.st.tapLevel = 300; g.st.maxStage = 60; if (adv) g.advanceClass(adv);
+      for (const id of nodes) g.buyNode(id);
+      g.st.stage = 3; g.spawn(0); g.st.enemy.hp = g.st.enemy.maxHp = 1e15; g.refresh();
+    };
+    setup('thief', 'assassin', ['knives', 'nimble', 'vital', 'pocket', 'fleet', 'purse', 'leth', 'mark', 'shad', 'exec']);
+    g.st.enemy.maxHp = 1000; g.st.enemy.hp = 140; const k0 = g.st.stats.kills; g.damage(1); out.execute = g.st.stats.kills > k0;
+    setup('mage', 'wizard', ['focus', 'flow', 'over', 'clar', 'insight', 'echo', 'famil', 'arch', 'ley', 'meteor']);
+    let met = 0; g.on('hit', d => { if (d.special === 'meteor') met++; }); for (let i = 0; i < 80; i++) g.tap(0, 0); out.meteor = met;
+    g.st.stage = 5; g.spawn(0); out.judgmentOff = g.st.enemy.hp / g.st.enemy.maxHp;
+    setup('sword', 'crusader', ['blade', 'moment', 'giant', 'cry', 'wind', 'whirl', 'aegis', 'might', 'bulw', 'judge']);
+    g.st.stage = 5; g.spawn(0); out.judgment = g.st.enemy.hp / g.st.enemy.maxHp;
+    let wh = 0; g.st.enemy.hp = g.st.enemy.maxHp = 1e15; g.on('hit', d => { if (d.special === 'whirl') wh++; }); for (let i = 0; i < 25; i++) g.tap(0, 0); out.whirl = wh;
+    return out;
+  });
+  check('capstones work: Execute, Meteor, Divine Judgment, Whirlwind', caps.execute && caps.meteor >= 1 && caps.judgmentOff === 1 && caps.judgment < 0.9 && caps.whirl >= 2, JSON.stringify(caps));
+
+  // --- attack animation ---
+  const anim = await page.evaluate(async () => {
+    const em = window.emberlight; em.game.chooseClass('sword');
+    em.game.st.stage = 3; em.game.spawn(0); em.game.st.enemy.hp = em.game.st.enemy.maxHp = 1e15;
+    em.game.tap(0, 0);
+    const busy = em.renderer.anim.busy;
+    await new Promise(r => setTimeout(r, 120));
+    const mid = em.renderer.anim.pose.arm;
+    await new Promise(r => setTimeout(r, 600));
+    return { busy, mid, idle: !em.renderer.anim.busy, end: em.renderer.anim.pose.arm };
+  });
+  check('tap starts an attack animation that returns to idle', anim.busy && Math.abs(anim.mid - 0.45) > 0.3 && anim.idle && Math.abs(anim.end - 0.45) < 0.01, JSON.stringify(anim));
 
 
   // --- boss fail & success ---
@@ -255,8 +309,10 @@ async function main() {
     const { migrate } = await import('./js/state.js');
     const v1 = { v: 1, stage: 33, maxStage: 40, gold: 5, kindred: [5], inventory: [{ id: 1, slot: 'wick', rarity: 'rare', name: 'Bright Wick', stats: { tap: 0.2 }, stage: 30 }], equipped: { wick: 1, glass: null, chain: null, charm: null }, relics: {}, skills: {}, stats: {} };
     const m = migrate(v1);
-    return { slot: m.inventory[0].slot, eq: m.equipped.weapon, cls: m.hero.cls, stage: m.stage };
+    const v2 = migrate({ stage: 70, hero: { cls: 'sword', adv: null, tree: { blade: 3, whirl: 1 } }, inventory: [], equipped: {} });
+    return { slot: m.inventory[0].slot, eq: m.equipped.weapon, cls: m.hero.cls, stage: m.stage, v2tree: v2.hero.tree, refunded: v2.hero.treeRefunded };
   });
+  check('v2 trees that break prerequisites are refunded', Object.keys(mig.v2tree).length === 0 && mig.refunded === true);
   check('v1 saves migrate (wick → weapon, class to choose)', mig.slot === 'weapon' && mig.eq === 1 && mig.cls === null && mig.stage === 33, JSON.stringify(mig));
 
   // --- layouts ---

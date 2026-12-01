@@ -2,6 +2,7 @@
 // since storage can be unavailable (private mode, blocked site data).
 import { SAVE_KEY, SAVE_VERSION, KINDRED, SKILLS, RELICS, LEGACY_SLOT_MAP, SLOTS } from './data.js';
 import { scoreStats } from './loot.js';
+import { treeValid } from './classes.js';
 import { newState } from './game.js';
 
 export function loadState() {
@@ -50,6 +51,8 @@ export function migrate(st) {
   out.skills = { ...base.skills };
   for (const s of SKILLS) if (st.skills && st.skills[s.id]) out.skills[s.id] = { ...st.skills[s.id] };
   out.autoTap = !!st.autoTap;
+  // v2 -> v3: trees became diagrams with prerequisites; refund trees that no longer fit.
+  if (!treeValid(out.hero)) { out.hero.tree = {}; out.hero.treeRefunded = true; }
   out.kindred = KINDRED.map((_, i) => (st.kindred && st.kindred[i]) || 0);
   for (const r of RELICS) if (typeof out.relics[r.id] !== 'number') out.relics[r.id] = 0;
   out.v = SAVE_VERSION;

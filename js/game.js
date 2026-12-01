@@ -7,9 +7,9 @@ import {
   TAP_COST_GROWTH, MILESTONES, SKILLS, RELICS, RELIC_COST_GROWTH, SAVE_VERSION,
   BASE_OFFLINE_EFF, BASE_OFFLINE_CAP_H,
 } from './data.js';
-import { rollDrop, gearTotals, salvageValue, INVENTORY_CAP_REF } from './loot.js';
+import { rollDrop, gearTotals, salvageValue, INVENTORY_CAP_REF, makeItem, familyOf } from './loot.js';
 import {
-  CLASSES, ADVANCED, ADVANCE_STAGE, AUTO_TAP_RATE, classMods, treeNodes, skillPointsTotal, skillPointsSpent,
+  CLASSES, ADVANCED, ADVANCE_STAGE, AUTO_TAP_RATE, classMods, treeNodes, skillPointsTotal, skillPointsSpent, nodeUnlocked,
 } from './classes.js';
 
 // ---------- state ----------
@@ -150,11 +150,14 @@ export class Game {
   spawn(delay = 0) {
     const st = this.st;
     const boss = isBossStage(st.stage);
-    const hp = boss ? bossHp(st.stage) : enemyHp(st.stage);
+    const m = this.stats.mods || {};
+    // Crusader capstone: bosses arrive already scorched.
+    const hp = boss ? Math.ceil(bossHp(st.stage) * (m.judgment ? 0.85 : 1)) : enemyHp(st.stage);
+    const maxHp = boss ? bossHp(st.stage) : hp;
     const kindIdx = Math.floor(this.rng() * ENEMY_KINDS.length);
     st.enemy = {
       boss,
-      hp, maxHp: hp,
+      hp, maxHp,
       kind: kindIdx,
       name: boss ? BOSS_NAMES[(st.stage / BOSS_EVERY - 1) % BOSS_NAMES.length] : ENEMY_KINDS[kindIdx].name,
       timer: boss ? this.stats.bossTime : 0,
@@ -163,7 +166,8 @@ export class Game {
       seed: this.rng(),
       ambushed: false,
     };
-    if (st.combat) st.combat.venom = 0;
+    // Witch capstone: half the venom spreads to the next enemy.
+    if (st.combat) st.combat.venom = m.plague ? Math.floor(st.combat.venom / 2) : 0;
     this.emit('spawn', st.enemy);
   }
 
@@ -184,10 +188,12 @@ export class Game {
     if (m.comboMax > 0) {
       c.combo = st.clock - c.lastTapAt <= 1.2 ? Math.min(m.comboMax, c.combo + 1) : 1;
       mult *= 1 + 0.02 * c.combo;
+      // Swordsman capstone: every 10th stack spins for 5× tap damage.
+      if (m.whirlwind && c.combo > 0 && c.combo % 10 === 0) special = 'whirl';
     }
     c.lastTapAt = st.clock;
     // Samurai: Iaido
-    if (m.iaidoEvery > 0 && c.tapCount % m.iaidoEvery === 0) { crit = true; mult *= 2; special = 'iaido'; }
+    if (m.iaidoEvery > 0 && c.tapCount % m.iaidoEvery === 0) { crit = true; mult *= m.cuts ? 6 : 2; special = 'iaido'; }
     // Assassin: Ambush
     if (m.ambush > 0 && !e.ambushed) { e.ambushed = true; crit = true; mult *= m.ambush; special = 'ambush'; }
 
@@ -198,12 +204,19 @@ export class Game {
       if (m.pickpocket > 0) {
         const g = Math.ceil(goldFor(st.stage, false) * m.pickpocket * this.stats.goldMult);
         st.gold += g; st.stats.goldEarned += g;
+        // Thief capstone: occasionally lift a piece of gear too.
+        if (m.purse && this.rng() < 0.01) this.addItem(makeItem(st.stage, this.rng, false, familyOf(st)));
       }
     }
     // Witch: Venom
     if (m.venomMax > 0) c.venom = Math.min(m.venomMax, c.venom + 1);
     this.damage(dmg);
     this.emit('hit', { dmg, crit, x, y, auto, special });
+    if (special === 'whirl') {
+      const spin = this.stats.tap * 5;
+      this.damage(spin);
+      this.emit('hit', { dmg: spin, crit: true, x: null, y: null, auto, special: 'whirl' });
+    }
 
     // Mage: Mana -> Arcane Bolt
     if (m.manaGain > 0) {
@@ -212,9 +225,15 @@ export class Game {
         c.mana -= 100;
         const cur = st.enemy;
         if (cur && cur.hp > 0 && cur.spawnIn <= 0) {
-          const bolt = this.stats.tap * m.boltMult;
-          this.damage(bolt);
-          this.emit('hit', { dmg: bolt, crit: true, x: null, y: null, auto, special: 'bolt' });
+          c.bolts = (c.bolts || 0) + 1;
+          // Wizard capstone: every 5th bolt is a Meteor.
+          const meteor = m.meteor && c.bolts % 5 === 0;
+          const casts = 1 + (m.echo && this.rng() < m.echo ? 1 : 0); // Mage capstone: Arcane Echo
+          for (let i = 0; i < casts; i++) {
+            const bolt = this.stats.tap * m.boltMult * (meteor ? 3 : 1);
+            this.damage(bolt);
+            this.emit('hit', { dmg: bolt, crit: true, x: null, y: null, auto, special: meteor ? 'meteor' : i ? 'echo' : 'bolt' });
+          }
         }
       }
     }
@@ -225,13 +244,18 @@ export class Game {
     const e = this.st.enemy;
     if (!e || e.hp <= 0) return;
     e.hp -= e.boss ? dmg * this.stats.bossDmgMult : dmg;
+    // Assassin capstone: finish off weakened enemies.
+    const ex = this.stats.mods && this.stats.mods.execute;
+    if (ex && !e.boss && e.hp > 0 && e.hp < e.maxHp * ex) { e.hp = 0; this.emit('execute'); }
     if (e.hp <= 0) this.kill();
   }
 
   kill() {
     const st = this.st, e = st.enemy;
     e.hp = 0;
-    const gold = Math.ceil(goldFor(st.stage, e.boss) * this.stats.goldMult);
+    let gold = Math.ceil(goldFor(st.stage, e.boss) * this.stats.goldMult);
+    // Trickster capstone
+    if (this.stats.mods && this.stats.mods.jackpot && this.rng() < 0.01) { gold *= 25; this.emit('jackpot', gold); }
     st.gold += gold;
     st.stats.goldEarned += gold;
     st.stats.kills++;
@@ -453,10 +477,15 @@ export class Game {
 
   skillPoints() { return skillPointsTotal(this.st) - skillPointsSpent(this.st.hero); }
 
-  buyNode(id) {
+  canBuyNode(id) {
     const h = this.st.hero;
     const node = treeNodes(h).find(n => n.id === id);
-    if (!node || this.skillPoints() <= 0 || (h.tree[id] || 0) >= node.max) return false;
+    return !!node && this.skillPoints() > 0 && (h.tree[id] || 0) < node.max && nodeUnlocked(h, node);
+  }
+
+  buyNode(id) {
+    const h = this.st.hero;
+    if (!this.canBuyNode(id)) return false;
     h.tree[id] = (h.tree[id] || 0) + 1;
     this.refresh();
     this.emit('tree', id);

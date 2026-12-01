@@ -36,7 +36,8 @@ function spendPoints(game) {
   // Round-robin over the tree so every node gets ranks, like a casual player.
   let guard = 0;
   while (game.skillPoints() > 0 && guard++ < 200) {
-    const nodes = treeNodes(game.st.hero).filter(n => (game.st.hero.tree[n.id] || 0) < n.max);
+    // Only nodes whose prerequisites are met; lowest rank first (breadth-first).
+    const nodes = treeNodes(game.st.hero).filter(n => game.canBuyNode(n.id));
     if (!nodes.length) break;
     nodes.sort((a, b) => (game.st.hero.tree[a.id] || 0) - (game.st.hero.tree[b.id] || 0));
     game.buyNode(nodes[0].id);

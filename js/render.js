@@ -1,9 +1,12 @@
-// Canvas battlefield: region sky, drifting fog, the Lantern with orbiting
-// Kindred, the fog creature, and hit / death effects. Purely visual.
+// Canvas battlefield: region sky, drifting fog, the hero (seen from behind,
+// animated) with orbiting Kindred, the fog creature, and hit / death effects.
+// Purely visual: game damage is applied instantly; visuals land on the
+// animation's impact frame.
 import { regionFor } from './game.js';
 import { KINDRED } from './data.js';
 import { fmt } from './format.js';
-import { drawHero, lookFromState } from './hero-art.js';
+import { drawHeroBack, lookFromState } from './hero-art.js';
+import { Animator } from './anim.js';
 
 export class Renderer {
   constructor(canvas, game) {
@@ -20,8 +23,16 @@ export class Renderer {
     this.enemyScale = 1;
     this.t = 0;
     this.kindredShot = 0;
-    this.swing = 0;
     this.slashes = [];
+    this.anim = new Animator();
+    this.atkN = 0;
+    this.trail = [];
+    this.ghosts = [];
+    this.ghostT = 0;
+    this.orbs = [];
+    this.enemyHit = 0;
+    this.heroOut = null;
+    this.reduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     this.resize();
     new ResizeObserver(() => this.resize()).observe(canvas.parentElement);
 
@@ -44,37 +55,74 @@ export class Renderer {
   get heroH() { return Math.min(this.h * 0.46, 210); }
   get heroPos() { return { x: this.w * 0.5, y: this.h * 0.97 }; }
   get lanternPos() { const p = this.heroPos; return { x: p.x, y: p.y - this.heroH * 0.5 }; }
-  get weaponTip() { const p = this.heroPos, H = this.heroH; return { x: p.x - H * 0.05, y: p.y - H * 0.95 }; }
+  get weaponTip() {
+    const o = this.heroOut, d = this.dpr;
+    const q = o && (o.orb || o.tip);
+    if (q) return { x: q.x / d, y: q.y / d };
+    const p = this.heroPos, H = this.heroH; return { x: p.x + H * 0.2, y: p.y - H * 0.95 };
+  }
 
-  onHit({ dmg, crit, x, y, auto, burst, special }) {
+  // Pick the hero's move for this hit, then land the visuals on its impact frame.
+  onHit(d) {
+    const { special, burst } = d;
+    const st = this.game.st, cls = st.hero.cls, adv = st.hero.adv;
+    const n = this.atkN++;
+    const fx = () => this.impact(d);
+    if (cls === 'mage') {
+      const big = special === 'bolt' || special === 'meteor' || special === 'echo' || burst;
+      if (special === 'echo') { setTimeout(() => this.launchOrb(d, true), 120); return; }
+      this.anim.play(big ? 'bolt' : 'cast', null, () => this.launchOrb(d, big));
+      return;
+    }
+    let move;
+    if (cls === 'thief') move = special === 'ambush' ? 'ambush' : n % 2 ? 'stabB' : 'stabA';
+    else if (special === 'iaido') move = 'iaido';
+    else if (special === 'whirl') move = 'chop';
+    else if (adv === 'crusader' && n % 4 === 3) move = 'bash';
+    else move = burst || n % 3 === 2 ? 'chop' : n % 2 ? 'slashB' : 'slashA';
+    this.anim.play(move, fx);
+  }
+
+  launchOrb(d, big) {
+    const tip = this.weaponTip, ep = this.enemyPos;
+    const meteor = d.special === 'meteor';
+    this.orbs.push({
+      x: tip.x, y: tip.y, sx: tip.x, sy: tip.y, tx: ep.x + (Math.random() - .5) * 24, ty: ep.y + (Math.random() - .5) * 20,
+      t: 0, dur: big ? 0.2 : 0.16, r: meteor ? 14 : big ? 9 : 5, tail: [],
+      col: meteor ? '#ff8a3d' : this.game.st.hero.adv === 'witch' ? '#8fe388' : big ? '#c9a6ff' : '#9fd3ff',
+      bend: (Math.random() - 0.5) * 120, d,
+    });
+    if (big) this.bolts.push({ x0: tip.x, y0: tip.y, x1: ep.x, y1: ep.y, life: 0.3, max: 0.3, crit: true, col: meteor ? '255,140,60' : '190,150,255', w: meteor ? 16 : 9 });
+  }
+
+  impact({ dmg, crit, x, y, auto, burst, special }) {
     const ep = this.enemyPos;
     const tx = x ?? ep.x + (Math.random() - 0.5) * 60;
     const ty = y ?? ep.y + (Math.random() - 0.5) * 40;
     const cls = this.game.st.hero.cls;
-    const tip = this.weaponTip;
-    this.swing = 0.0001;
-    if (special === 'bolt' || burst) {
-      this.bolts.push({ x0: tip.x, y0: tip.y, x1: ep.x, y1: ep.y, life: 0.35, max: 0.35, crit: true, col: burst ? '255,190,110' : '190,150,255', w: 10 });
-    } else if (cls === 'mage') {
-      this.bolts.push({ x0: tip.x, y0: tip.y, x1: ep.x + (Math.random() - .5) * 30, y1: ep.y + (Math.random() - .5) * 30, life: 0.2, max: 0.2, crit, col: '150,200,255', w: 3 });
-    } else {
+    this.enemyHit = 1;
+    if (cls !== 'mage') {
       // blades: a slash arc across the enemy (thief: quick thin cuts)
-      const a = (Math.random() - 0.5) * 1.6 + (cls === 'thief' ? 0.8 : -0.6);
-      const big = special === 'iaido' || special === 'ambush';
-      this.slashes.push({ x: ep.x + (Math.random() - .5) * 20, y: ep.y + (Math.random() - .5) * 20, a, life: big ? 0.4 : 0.22, max: big ? 0.4 : 0.22,
-        r: (cls === 'thief' ? 34 : 46) * (big ? 1.6 : 1), col: special === 'ambush' ? '#ff4d6d' : big ? '#ffffff' : crit ? '#fff3a6' : '#ffd9a0', w: cls === 'thief' ? 3 : 5 });
+      const big = special === 'iaido' || special === 'ambush' || special === 'whirl' || burst;
+      const a = (this.atkN % 2 ? 0.7 : -0.7) + (Math.random() - 0.5) * 0.6;
+      this.slashes.push({ x: ep.x + (Math.random() - .5) * 16, y: ep.y + (Math.random() - .5) * 16, a, life: big ? 0.4 : 0.24, max: big ? 0.4 : 0.24,
+        r: (cls === 'thief' ? 34 : 48) * (big ? 1.6 : 1), col: special === 'ambush' ? '#ff4d6d' : big ? '#ffffff' : crit ? '#fff3a6' : '#ffd9a0', w: cls === 'thief' ? 3 : 6 });
+      if (special === 'ambush') this.slashes.push({ x: ep.x, y: ep.y, a: a + 1.6, life: 0.4, max: 0.4, r: 54, col: '#ff4d6d', w: 6 });
+      if (special === 'whirl') for (let i = 0; i < 3; i++) this.slashes.push({ x: ep.x, y: ep.y, a: i * 2.1, life: 0.45, max: 0.45, r: 60, col: '#ffe6a6', w: 5 });
     }
     const n = burst ? 40 : crit ? 14 : auto ? 3 : 6;
+    const spark = special === 'meteor' ? '#ffb070' : cls === 'mage' ? '#d9c2ff' : crit ? '#fff3a6' : '#ffb35c';
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2, s = 60 + Math.random() * (burst ? 380 : 180);
-      this.parts.push({ x: ep.x, y: ep.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 40, life: .5, max: .5, r: 2 + Math.random() * 3, col: special === 'bolt' ? '#d9c2ff' : crit ? '#fff3a6' : '#ffb35c' });
+      this.parts.push({ x: ep.x, y: ep.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 40, life: .5, max: .5, r: 2 + Math.random() * 3, col: spark });
     }
+    if (this.game.st.hero.adv === 'trickster' && crit) for (let i = 0; i < 4; i++) this.parts.push({ x: ep.x, y: ep.y, vx: (Math.random() - .5) * 160, vy: -80 - Math.random() * 120, life: .8, max: .8, r: 3.5, col: '#ffd166' });
     if (!auto || crit || special || Math.random() < 0.3) {
-      const label = special === 'iaido' ? ' Iaido!' : special === 'ambush' ? ' Ambush!' : special === 'bolt' ? ' ✦' : crit ? '!' : '';
+      const label = { iaido: ' Iaido!', ambush: ' Ambush!', bolt: ' ✦', echo: ' ✦✦', meteor: ' ☄️ Meteor!', whirl: ' Whirlwind!' }[special] || (crit ? '!' : '');
       this.texts.push({ x: tx, y: ty, txt: fmt(dmg) + label, life: 0.9, max: 0.9, crit: crit || burst, big: burst || !!special });
     }
-    this.flash = Math.min(1, this.flash + (crit ? .6 : .25));
-    if (crit || burst || special) this.shake = Math.max(this.shake, burst || special ? 10 : 5);
+    this.flash = Math.min(1, this.flash + (crit ? .5 : .2));
+    if (!this.reduced && (crit || burst || special)) this.shake = Math.max(this.shake, burst || special ? 9 : 4);
   }
 
   onKill({ gold, boss }) {
@@ -126,9 +174,9 @@ export class Renderer {
     this.drawFog(dt, reg, 0.5);
     this.drawEnemy(dt, reg);
     this.drawKindred(dt, lp, true);
-    if (this.swing > 0) { this.swing += dt / 0.18; if (this.swing >= 1) this.swing = 0; }
-    if (st.hero.cls) drawHero(ctx, this.heroPos.x, this.heroPos.y, this.heroH, lookFromState(st), this.swing, this.t);
+    if (st.hero.cls) this.drawHeroAnimated(dt, st);
     this.drawKindred(dt, lp, false);
+    this.drawOrbs(dt);
     this.drawSlashes(dt);
     this.drawBolts(dt);
     this.drawParts(dt);
@@ -142,6 +190,136 @@ export class Renderer {
       this.flash = Math.max(0, this.flash - dt * 4);
     }
     ctx.restore();
+  }
+
+  heroXform(pose) {
+    const k = this.reduced ? 0.3 : 1;
+    const H = this.heroH, p = this.heroPos;
+    const lunge = (pose.lunge || 0) * k;
+    return { x: p.x, y: p.y - lunge * H * 0.32, H: H * (1 - lunge * 0.2) };
+  }
+
+  drawHeroAnimated(dt, st) {
+    const { ctx } = this;
+    const look = lookFromState(st);
+    const pose = this.anim.update(dt);
+    // afterimages for dashes
+    if (this.anim.ghosts) {
+      this.ghostT -= dt;
+      if (this.ghostT <= 0) { this.ghostT = 0.03; this.ghosts.push({ pose: { ...pose }, age: 0 }); }
+    }
+    for (const g of this.ghosts) g.age += dt;
+    this.ghosts = this.ghosts.filter(g => g.age < 0.2);
+    for (const g of this.ghosts) {
+      const x = this.heroXform(g.pose);
+      ctx.save();
+      ctx.globalAlpha = (1 - g.age / 0.2) * 0.28;
+      ctx.filter = 'none';
+      drawHeroBack(ctx, x.x, x.y, x.H, look, g.pose, this.t);
+      ctx.restore();
+    }
+    // Mage rune circle while channelling a bolt
+    const rt = this.anim.rune;
+    if (rt != null) {
+      const p = this.heroPos, R = this.heroH * 0.42;
+      ctx.save();
+      ctx.globalAlpha = Math.sin(rt * Math.PI) * 0.9;
+      ctx.strokeStyle = st.hero.adv === 'witch' ? '#8fe388' : '#c9a6ff'; ctx.lineWidth = 2;
+      ctx.shadowColor = ctx.strokeStyle; ctx.shadowBlur = 12;
+      ctx.beginPath(); ctx.ellipse(p.x, p.y - 2, R, R * 0.28, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(p.x, p.y - 2, R * 0.7, R * 0.2, 0, 0, Math.PI * 2); ctx.stroke();
+      for (let i = 0; i < 8; i++) {
+        const a = this.t * 2 + i * Math.PI / 4;
+        ctx.fillStyle = ctx.strokeStyle;
+        ctx.fillRect(p.x + Math.cos(a) * R * 0.85 - 2, p.y - 2 + Math.sin(a) * R * 0.24 - 2, 4, 4);
+      }
+      ctx.restore();
+    }
+    const x = this.heroXform(pose);
+    const out = drawHeroBack(ctx, x.x, x.y, x.H, look, pose, this.t);
+    this.heroOut = out;
+    // blade trail ribbon: last tip/grip positions while swinging
+    const tip = this.anim.offHand ? out.tip2 : out.tip;
+    if (this.anim.inTrail() && tip && out.grip) {
+      const d = this.dpr;
+      this.trail.push({ tx: tip.x / d, ty: tip.y / d, gx: (this.anim.offHand ? tip.x : out.grip.x) / d, gy: (this.anim.offHand ? tip.y : out.grip.y) / d, age: 0 });
+    }
+    this.drawTrail(dt, look);
+  }
+
+  // Blade trail: a thin crescent hugging the outer part of the blade, smoothed
+  // with Catmull-Rom so fast swings (few frames) still read as a clean arc.
+  drawTrail(dt, look) {
+    const { ctx } = this;
+    const LIFE = 0.12;
+    for (const p of this.trail) p.age += dt;
+    this.trail = this.trail.filter(p => p.age < LIFE);
+    if (this.trail.length < 2) return;
+    const col = { common: '255,255,255', rare: '160,210,255', epic: '215,175,255', mythic: '255,210,140' }[look.gear.weapon] || '255,240,215';
+    const inner = p => ({ x: p.gx + (p.tx - p.gx) * 0.45, y: p.gy + (p.ty - p.gy) * 0.45, age: p.age });
+    const outer = p => ({ x: p.tx, y: p.ty, age: p.age });
+    const cr = (pts, steps) => {
+      const out = [];
+      for (let i = 0; i < pts.length - 1; i++) {
+        const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(pts.length - 1, i + 2)];
+        for (let k = 0; k < steps; k++) {
+          const t = k / steps, t2 = t * t, t3 = t2 * t;
+          const f = (a, b, c, d) => 0.5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3);
+          out.push({ x: f(p0.x, p1.x, p2.x, p3.x), y: f(p0.y, p1.y, p2.y, p3.y), age: p1.age + (p2.age - p1.age) * t });
+        }
+      }
+      out.push(pts[pts.length - 1]);
+      return out;
+    };
+    const O = cr(this.trail.map(outer), 5), I = cr(this.trail.map(inner), 5);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 1; i < O.length; i++) {
+      // older segments fade and thin toward the tail
+      const k = Math.max(0, 1 - O[i].age / LIFE);
+      const ti = { x: I[i].x + (O[i].x - I[i].x) * (1 - k), y: I[i].y + (O[i].y - I[i].y) * (1 - k) };
+      const tp = { x: I[i - 1].x + (O[i - 1].x - I[i - 1].x) * (1 - k), y: I[i - 1].y + (O[i - 1].y - I[i - 1].y) * (1 - k) };
+      ctx.fillStyle = `rgba(${col},${0.5 * k})`;
+      ctx.beginPath(); ctx.moveTo(tp.x, tp.y); ctx.lineTo(O[i - 1].x, O[i - 1].y); ctx.lineTo(O[i].x, O[i].y); ctx.lineTo(ti.x, ti.y); ctx.closePath(); ctx.fill();
+    }
+    // bright edge along the tip path, fading with age
+    ctx.lineWidth = 2;
+    for (let i = 1; i < O.length; i++) {
+      ctx.strokeStyle = `rgba(${col},${0.9 * Math.max(0, 1 - O[i].age / LIFE)})`;
+      ctx.beginPath(); ctx.moveTo(O[i - 1].x, O[i - 1].y); ctx.lineTo(O[i].x, O[i].y); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  drawOrbs(dt) {
+    const { ctx } = this;
+    for (const o of this.orbs) {
+      o.t += dt / o.dur;
+      const k = Math.min(1, o.t), e = 1 - Math.pow(1 - k, 2);
+      // curved path: a gentle bend toward the target
+      const mx = (o.sx + o.tx) / 2 + o.bend, my = (o.sy + o.ty) / 2;
+      const x = (1 - e) * (1 - e) * o.sx + 2 * (1 - e) * e * mx + e * e * o.tx;
+      const y = (1 - e) * (1 - e) * o.sy + 2 * (1 - e) * e * my + e * e * o.ty;
+      o.tail.push({ x, y }); if (o.tail.length > 10) o.tail.shift();
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      o.tail.forEach((p, i) => {
+        ctx.globalAlpha = (i / o.tail.length) * 0.6;
+        ctx.fillStyle = o.col;
+        ctx.beginPath(); ctx.arc(p.x, p.y, o.r * (0.3 + 0.7 * i / o.tail.length), 0, Math.PI * 2); ctx.fill();
+      });
+      ctx.globalAlpha = 1;
+      const g = ctx.createRadialGradient(x, y, 0, x, y, o.r * 2.2);
+      g.addColorStop(0, '#ffffff'); g.addColorStop(0.35, o.col); g.addColorStop(1, o.col + '00');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, o.r * 2.2, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      if (k >= 1 && !o.done) {
+        o.done = true;
+        this.impact(o.d);
+        if (this.game.st.hero.adv === 'witch') for (let i = 0; i < 5; i++) this.parts.push({ x, y, vx: (Math.random() - .5) * 60, vy: 40 + Math.random() * 60, life: .7, max: .7, r: 2.5, col: '#8fe388' });
+      }
+    }
+    this.orbs = this.orbs.filter(o => !o.done);
   }
 
   drawFog(dt, reg, alpha, front = false) {
@@ -173,6 +351,12 @@ export class Renderer {
     // body: overlapping wobbling blobs
     ctx.save();
     ctx.translate(ep.x, ep.y + Math.sin(t * 2) * 6);
+    // hit squash: a quick jelly wobble on impact
+    if (this.enemyHit > 0) {
+      const k = this.enemyHit;
+      ctx.scale(1 + 0.14 * k * Math.cos((1 - k) * 12), 1 - 0.12 * k * Math.cos((1 - k) * 12));
+      this.enemyHit = Math.max(0, this.enemyHit - dt * 5);
+    }
     const blobs = e.boss ? 9 : 6;
     for (let i = 0; i < blobs; i++) {
       const a = (i / blobs) * Math.PI * 2 + t * 0.6 + e.seed * 6;

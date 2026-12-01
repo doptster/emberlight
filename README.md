@@ -16,7 +16,8 @@ The world has gone quiet under the **Hush**, a living fog that swallows every li
   | 🔮 Mage | Mana: every 10 taps fire an Arcane Bolt; stronger Kindred | 🧙 Wizard (Kindred ×1.35, bigger bolts) or 🧪 Witch (stacking Venom damage over time) |
   | 🗡️ Thief | High crit; crits pickpocket gold | 🥷 Assassin (Ambush: first hit on each enemy ×5) or 🎭 Trickster (+50% gold and gear drops) |
 
-  You earn one skill point per 10 hero levels, and each Dawn lets you switch class for free.
+  The skill tree is a diagram: skills unlock when the skills above them are learned, and each tree ends in a capstone (Whirlwind, Arcane Echo, Shadow Purse, and more for advanced classes). You earn one skill point per 10 hero levels, and each Dawn lets you switch class for free.
+- **Animated hero:** seen from behind as they face the Hush, with keyframed slashes, casts and dashes, blade trails, afterimages and impact effects.
 - **Visible gear:** Weapon, Helmet, Armor, Boots and Ring. Everything you equip is drawn on your hero, colored by rarity.
 - **Kindred:** 8 fire spirits (Moth Scout → Star Whale) that deal damage every second. Milestone levels multiply their damage.
 - **Stages and regions:** 10 enemies per stage, across six regions that shift color from Ashen Meadow to The Hush Heart.
@@ -48,7 +49,8 @@ Then open http://localhost:8080.
 | `js/data.js` | All tunable constants: Kindred, skills, relics, gear, regions |
 | `js/game.js` | Core rules and formulas (no DOM) |
 | `js/classes.js` | Classes, advanced classes and skill trees |
-| `js/hero-art.js` | Hero sprite drawn in code, with equipped gear |
+| `js/hero-art.js` | Hero sprite drawn in code (front and back), with equipped gear |
+| `js/anim.js` | Attack animations: keyframed poses and easing |
 | `js/offline.js` | Offline Push/Farm simulation |
 | `js/loot.js` | Gear drops and stats |
 | `js/state.js` | Save, load and migrations |

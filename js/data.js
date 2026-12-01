@@ -1,7 +1,7 @@
 // Static game data for Emberlight. Pure constants, no DOM.
 
 export const SAVE_KEY = 'emberlight.save.v1';
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 
 export const ENEMIES_PER_STAGE = 10;
 export const BOSS_EVERY = 5;
@@ -76,19 +76,33 @@ export const RARITIES = [
   { id: 'mythic', name: 'Mythic', color: '#ffb347', weight: 1,  mult: 5,   stats: 3 },
 ];
 
+// RPG gear. Each slot has a guaranteed primary stat; rarer items roll extras.
 export const SLOTS = [
-  { id: 'wick',  name: 'Wick',  icon: '🧵', nouns: ['Wick', 'Taper', 'Fuse'] },
-  { id: 'glass', name: 'Glass', icon: '🔮', nouns: ['Lens', 'Prism', 'Pane'] },
-  { id: 'chain', name: 'Chain', icon: '⛓️', nouns: ['Chain', 'Tether', 'Hook'] },
-  { id: 'charm', name: 'Charm', icon: '🧿', nouns: ['Charm', 'Sigil', 'Talisman'] },
+  { id: 'weapon', name: 'Weapon', icon: '🗡️', primary: 'tap' },
+  { id: 'helmet', name: 'Helmet', icon: '⛑️', primary: 'crit' },
+  { id: 'armor',  name: 'Armor',  icon: '🥋', primary: 'dps' },
+  { id: 'boots',  name: 'Boots',  icon: '🥾', primary: 'gold' },
+  { id: 'ring',   name: 'Ring',   icon: '💍', primary: null },
 ];
 
-export const ITEM_ADJ = {
-  common: ['Sooty', 'Plain', 'Warm', 'Worn'],
-  rare: ['Bright', 'Glowing', 'Kindled', 'Amber'],
-  epic: ['Radiant', 'Blazing', 'Starlit', 'Gilded'],
-  mythic: ['Dawnforged', 'Undying', 'Sunborn', 'Everlit'],
+// Item nouns by slot and by the hero's weapon family.
+export const ITEM_NOUNS = {
+  weapon: { sword: ['Longsword', 'Broadsword', 'Saber'], staff: ['Staff', 'Wand', 'Scepter'], dagger: ['Dagger', 'Kris', 'Stiletto'] },
+  helmet: { sword: ['Helm', 'Barbute', 'Sallet'], staff: ['Hat', 'Hood', 'Circlet'], dagger: ['Cowl', 'Hood', 'Mask'] },
+  armor:  { sword: ['Cuirass', 'Hauberk', 'Plate'], staff: ['Robe', 'Vestment', 'Mantle'], dagger: ['Jerkin', 'Leathers', 'Vest'] },
+  boots:  { sword: ['Greaves', 'Sabatons', 'Boots'], staff: ['Slippers', 'Sandals', 'Boots'], dagger: ['Treads', 'Soft Boots', 'Wraps'] },
+  ring:   { sword: ['Signet', 'Band', 'Ring'], staff: ['Ring', 'Loop', 'Band'], dagger: ['Ring', 'Band', 'Signet'] },
 };
+
+export const ITEM_ADJ = {
+  common: ['Iron', 'Leather', 'Worn', 'Plain'],
+  rare: ['Steel', 'Silver', 'Hardened', 'Fine'],
+  epic: ['Mithril', 'Runed', 'Starlit', 'Gilded'],
+  mythic: ['Dawnforged', 'Everlit', 'Sunborn', 'Kingsbane'],
+};
+
+// Old v1 gear slots map onto the new ones when a save is migrated.
+export const LEGACY_SLOT_MAP = { wick: 'weapon', glass: 'helmet', chain: 'armor', charm: 'ring' };
 
 // Gear stats: base value at rarity mult 1, stage 1.
 export const GEAR_STATS = [

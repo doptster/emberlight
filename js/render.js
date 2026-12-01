@@ -3,6 +3,7 @@
 import { regionFor } from './game.js';
 import { KINDRED } from './data.js';
 import { fmt } from './format.js';
+import { drawHero, lookFromState } from './hero-art.js';
 
 export class Renderer {
   constructor(canvas, game) {
@@ -19,6 +20,8 @@ export class Renderer {
     this.enemyScale = 1;
     this.t = 0;
     this.kindredShot = 0;
+    this.swing = 0;
+    this.slashes = [];
     this.resize();
     new ResizeObserver(() => this.resize()).observe(canvas.parentElement);
 
@@ -36,25 +39,42 @@ export class Renderer {
     this.c.height = Math.round(this.h * this.dpr);
   }
 
-  get enemyPos() { return { x: this.w * 0.6, y: this.h * 0.56 }; }
-  get lanternPos() { return { x: Math.max(48, this.w * 0.16), y: this.h * 0.74 }; }
+  // The hero stands centre stage; fog creatures float above.
+  get enemyPos() { return { x: this.w * 0.5, y: this.h * 0.36 }; }
+  get heroH() { return Math.min(this.h * 0.46, 210); }
+  get heroPos() { return { x: this.w * 0.5, y: this.h * 0.97 }; }
+  get lanternPos() { const p = this.heroPos; return { x: p.x, y: p.y - this.heroH * 0.5 }; }
+  get weaponTip() { const p = this.heroPos, H = this.heroH; return { x: p.x - H * 0.05, y: p.y - H * 0.95 }; }
 
-  onHit({ dmg, crit, x, y, auto, burst }) {
+  onHit({ dmg, crit, x, y, auto, burst, special }) {
     const ep = this.enemyPos;
     const tx = x ?? ep.x + (Math.random() - 0.5) * 60;
     const ty = y ?? ep.y + (Math.random() - 0.5) * 40;
-    const lp = this.lanternPos;
-    this.bolts.push({ x0: lp.x, y0: lp.y - 30, x1: ep.x + (Math.random() - .5) * 30, y1: ep.y + (Math.random() - .5) * 30, life: 0.18, max: 0.18, crit });
+    const cls = this.game.st.hero.cls;
+    const tip = this.weaponTip;
+    this.swing = 0.0001;
+    if (special === 'bolt' || burst) {
+      this.bolts.push({ x0: tip.x, y0: tip.y, x1: ep.x, y1: ep.y, life: 0.35, max: 0.35, crit: true, col: burst ? '255,190,110' : '190,150,255', w: 10 });
+    } else if (cls === 'mage') {
+      this.bolts.push({ x0: tip.x, y0: tip.y, x1: ep.x + (Math.random() - .5) * 30, y1: ep.y + (Math.random() - .5) * 30, life: 0.2, max: 0.2, crit, col: '150,200,255', w: 3 });
+    } else {
+      // blades: a slash arc across the enemy (thief: quick thin cuts)
+      const a = (Math.random() - 0.5) * 1.6 + (cls === 'thief' ? 0.8 : -0.6);
+      const big = special === 'iaido' || special === 'ambush';
+      this.slashes.push({ x: ep.x + (Math.random() - .5) * 20, y: ep.y + (Math.random() - .5) * 20, a, life: big ? 0.4 : 0.22, max: big ? 0.4 : 0.22,
+        r: (cls === 'thief' ? 34 : 46) * (big ? 1.6 : 1), col: special === 'ambush' ? '#ff4d6d' : big ? '#ffffff' : crit ? '#fff3a6' : '#ffd9a0', w: cls === 'thief' ? 3 : 5 });
+    }
     const n = burst ? 40 : crit ? 14 : auto ? 3 : 6;
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2, s = 60 + Math.random() * (burst ? 380 : 180);
-      this.parts.push({ x: ep.x, y: ep.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 40, life: .5, max: .5, r: 2 + Math.random() * 3, col: crit ? '#fff3a6' : '#ffb35c' });
+      this.parts.push({ x: ep.x, y: ep.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 40, life: .5, max: .5, r: 2 + Math.random() * 3, col: special === 'bolt' ? '#d9c2ff' : crit ? '#fff3a6' : '#ffb35c' });
     }
-    if (!auto || Math.random() < 0.3) {
-      this.texts.push({ x: tx, y: ty, txt: fmt(dmg) + (crit ? '!' : ''), life: 0.9, max: 0.9, crit: crit || burst, big: burst });
+    if (!auto || crit || special || Math.random() < 0.3) {
+      const label = special === 'iaido' ? ' Iaido!' : special === 'ambush' ? ' Ambush!' : special === 'bolt' ? ' ✦' : crit ? '!' : '';
+      this.texts.push({ x: tx, y: ty, txt: fmt(dmg) + label, life: 0.9, max: 0.9, crit: crit || burst, big: burst || !!special });
     }
     this.flash = Math.min(1, this.flash + (crit ? .6 : .25));
-    if (crit || burst) this.shake = Math.max(this.shake, burst ? 12 : 5);
+    if (crit || burst || special) this.shake = Math.max(this.shake, burst || special ? 10 : 5);
   }
 
   onKill({ gold, boss }) {
@@ -99,14 +119,17 @@ export class Renderer {
     // lantern light pool
     const lp = this.lanternPos;
     const flick = 1 + Math.sin(this.t * 9) * 0.04 + Math.sin(this.t * 23) * 0.02;
-    const lg = ctx.createRadialGradient(lp.x, lp.y - 20, 4, lp.x, lp.y - 20, 170 * flick);
+    const lg = ctx.createRadialGradient(lp.x, lp.y, 4, lp.x, lp.y, 190 * flick);
     lg.addColorStop(0, '#ffcf7a88'); lg.addColorStop(1, '#ffcf7a00');
     ctx.fillStyle = lg; ctx.fillRect(0, 0, w, h);
 
     this.drawFog(dt, reg, 0.5);
     this.drawEnemy(dt, reg);
-    this.drawLantern(lp, flick);
-    this.drawKindred(dt, lp);
+    this.drawKindred(dt, lp, true);
+    if (this.swing > 0) { this.swing += dt / 0.18; if (this.swing >= 1) this.swing = 0; }
+    if (st.hero.cls) drawHero(ctx, this.heroPos.x, this.heroPos.y, this.heroH, lookFromState(st), this.swing, this.t);
+    this.drawKindred(dt, lp, false);
+    this.drawSlashes(dt);
     this.drawBolts(dt);
     this.drawParts(dt);
     this.drawFog(dt, reg, 0.25, true);
@@ -144,7 +167,7 @@ export class Renderer {
     if (!e || e.hp <= 0 || e.spawnIn > 0) return;
     this.enemyScale += (1 - this.enemyScale) * Math.min(1, dt * 10);
     const ep = this.enemyPos;
-    const base = Math.min(this.w, this.h) * (e.boss ? 0.24 : 0.15) * this.enemyScale;
+    const base = Math.min(this.w, this.h) * (e.boss ? 0.2 : 0.13) * this.enemyScale;
     const t = this.t;
     const hurt = this.flash;
     // body: overlapping wobbling blobs
@@ -188,53 +211,63 @@ export class Renderer {
         ctx.fill();
       }
     }
+    const venom = this.game.st.combat ? this.game.st.combat.venom : 0;
+    if (venom > 0) {
+      ctx.fillStyle = '#8fe388';
+      for (let i = 0; i < Math.min(12, venom); i++) {
+        const a = t * 1.5 + i * 2.1, rr = base * 0.7;
+        ctx.globalAlpha = 0.5 + 0.4 * Math.sin(t * 4 + i);
+        ctx.beginPath(); ctx.arc(Math.cos(a) * rr, Math.sin(a) * rr * 0.7 - ((t * 20 + i * 9) % 20), 2.5, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
     ctx.restore();
   }
 
-  drawLantern(lp, flick) {
+  drawSlashes(dt) {
     const { ctx } = this;
-    ctx.save();
-    ctx.translate(lp.x, lp.y);
-    // pole
-    ctx.strokeStyle = '#3b2a22'; ctx.lineWidth = 4;
-    ctx.beginPath(); ctx.moveTo(0, 30); ctx.lineTo(0, -4); ctx.stroke();
-    // body
-    ctx.fillStyle = '#4a3324';
-    ctx.fillRect(-16, -48, 32, 6);
-    ctx.fillRect(-12, -4, 24, 5);
-    const gl = ctx.createRadialGradient(0, -24, 2, 0, -24, 26 * flick);
-    gl.addColorStop(0, '#fff6d0'); gl.addColorStop(0.4, '#ffb35c'); gl.addColorStop(1, '#ff7a3d00');
-    ctx.fillStyle = gl;
-    ctx.beginPath(); ctx.arc(0, -24, 26 * flick, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = '#4a3324'; ctx.lineWidth = 2;
-    ctx.strokeRect(-12, -42, 24, 38);
-    ctx.restore();
+    for (const sl of this.slashes) {
+      sl.life -= dt;
+      const k = Math.max(0, sl.life / sl.max), p = 1 - k;
+      ctx.save();
+      ctx.translate(sl.x, sl.y); ctx.rotate(sl.a);
+      ctx.strokeStyle = sl.col; ctx.globalAlpha = k; ctx.lineWidth = sl.w * (0.4 + k);
+      ctx.shadowColor = sl.col; ctx.shadowBlur = 12;
+      ctx.beginPath(); ctx.arc(0, 0, sl.r, -1.2 + p * 0.6, 0.2 + p * 1.2); ctx.stroke();
+      ctx.restore();
+    }
+    this.slashes = this.slashes.filter(s => s.life > 0);
   }
 
-  drawKindred(dt, lp) {
+  // Kindred orbit the hero; drawn in two passes so they circle behind and in front.
+  drawKindred(dt, lp, back) {
     const { ctx } = this;
     const st = this.game.st;
     const owned = KINDRED.map((k, i) => ({ k, lv: st.kindred[i] })).filter(o => o.lv > 0);
     if (!owned.length) return;
     ctx.font = '20px system-ui, "Apple Color Emoji", "Segoe UI Emoji"';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    const R = Math.min(70, this.w * 0.12);
+    const R = Math.min(this.heroH * 0.55, this.w * 0.32);
+    const pos = i => {
+      const a = this.t * 0.7 + (i / owned.length) * Math.PI * 2;
+      return { a, x: lp.x + Math.cos(a) * R, y: lp.y - 6 + Math.sin(a) * R * 0.3 };
+    };
     owned.forEach((o, i) => {
-      const a = this.t * 0.8 + (i / owned.length) * Math.PI * 2;
-      const x = lp.x + Math.cos(a) * R, y = lp.y - 30 + Math.sin(a) * R * 0.45;
-      ctx.globalAlpha = 0.95;
-      ctx.fillText(o.k.icon, x, y);
+      const p = pos(i);
+      if ((Math.sin(p.a) < 0) !== back) return;
+      ctx.globalAlpha = back ? 0.7 : 1;
+      ctx.fillText(o.k.icon, p.x, p.y);
     });
     ctx.globalAlpha = 1;
+    if (back) return;
     // occasional ember shots so DPS feels alive
     this.kindredShot -= dt;
     const e = st.enemy;
     if (this.kindredShot <= 0 && e && e.spawnIn <= 0 && e.hp > 0) {
       this.kindredShot = 0.35;
-      const i = Math.floor(Math.random() * owned.length);
-      const a = this.t * 0.8 + (i / owned.length) * Math.PI * 2;
+      const p = pos(Math.floor(Math.random() * owned.length));
       const ep = this.enemyPos;
-      this.parts.push({ x: lp.x + Math.cos(a) * R, y: lp.y - 30 + Math.sin(a) * R * 0.45, tx: ep.x, ty: ep.y, homing: true, life: 0.5, max: 0.5, r: 3, col: '#ff9e4d' });
+      this.parts.push({ x: p.x, y: p.y, tx: ep.x, ty: ep.y, homing: true, life: 0.5, max: 0.5, r: 3, col: '#ff9e4d' });
     }
   }
 
@@ -243,12 +276,12 @@ export class Renderer {
     for (const b of this.bolts) {
       b.life -= dt;
       const k = Math.max(0, b.life / b.max);
-      ctx.strokeStyle = b.crit ? `rgba(255,245,170,${k})` : `rgba(255,180,90,${k})`;
-      ctx.lineWidth = (b.crit ? 5 : 3) * k + 1;
+      ctx.strokeStyle = b.col ? `rgba(${b.col},${k})` : b.crit ? `rgba(255,245,170,${k})` : `rgba(255,180,90,${k})`;
+      ctx.lineWidth = (b.w || (b.crit ? 5 : 3)) * k + 1;
       ctx.shadowColor = '#ffb35c'; ctx.shadowBlur = 14;
       ctx.beginPath();
       ctx.moveTo(b.x0, b.y0);
-      const mx = (b.x0 + b.x1) / 2, my = Math.min(b.y0, b.y1) - 40;
+      const mx = (b.x0 + b.x1) / 2 + 30, my = (b.y0 + b.y1) / 2;
       ctx.quadraticCurveTo(mx, my, b.x1, b.y1);
       ctx.stroke();
     }

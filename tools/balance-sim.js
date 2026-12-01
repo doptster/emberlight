@@ -3,10 +3,13 @@
 // Usage: node tools/balance-sim.js [minutes=90] [tapsPerSec=5] [dawns=0]
 import { Game, newState, kindredCost, tapCost, kindredBaseDps, tapBaseDmg, computeStats, shardsForDawn } from '../js/game.js';
 import { KINDRED, SKILLS } from '../js/data.js';
+import { CLASSES, treeNodes } from '../js/classes.js';
 
 const minutes = Number(process.argv[2] || 90);
 const tps = Number(process.argv[3] || 5);
 const dawnRuns = Number(process.argv[4] || 0);
+const CLS = process.argv[5] || 'sword';
+const ADV = process.argv[6] || null;
 
 function mulberry32(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
@@ -29,8 +32,20 @@ function bestBuy(game) {
   return best;
 }
 
-export function runSim({ minutes, tps, seed = 1, state = newState(), log = true }) {
+function spendPoints(game) {
+  // Round-robin over the tree so every node gets ranks, like a casual player.
+  let guard = 0;
+  while (game.skillPoints() > 0 && guard++ < 200) {
+    const nodes = treeNodes(game.st.hero).filter(n => (game.st.hero.tree[n.id] || 0) < n.max);
+    if (!nodes.length) break;
+    nodes.sort((a, b) => (game.st.hero.tree[a.id] || 0) - (game.st.hero.tree[b.id] || 0));
+    game.buyNode(nodes[0].id);
+  }
+}
+
+export function runSim({ minutes, tps, seed = 1, state = newState(), log = true, cls = CLS, adv = ADV }) {
   const game = new Game(state, mulberry32(seed));
+  if (!game.st.hero.cls || game.st.hero.switchPending) game.chooseClass(cls);
   const dt = 0.1;
   const marks = {};
   let failTime = -1;
@@ -53,13 +68,17 @@ export function runSim({ minutes, tps, seed = 1, state = newState(), log = true 
       }
     }
     if (game.st.farming && game.st.clock - failTime > 45) game.fightBoss();
+    if (Math.floor(game.st.clock * 10) % 50 === 0) {
+      if (game.canAdvance()) game.advanceClass(adv || CLASSES[game.st.hero.cls].advanced[0]);
+      spendPoints(game);
+    }
     for (const m of [10, 20, 30, 40, 50, 60, 70, 80, 100, 120, 150]) {
       if (!marks[m] && game.st.maxStage >= m) marks[m] = ((game.st.clock - startClock) / 60).toFixed(1);
     }
   }
   const s = computeStats(game.st);
   if (log) {
-    console.log(`minutes=${minutes} tps=${tps} maxStage=${game.st.maxStage} bossFails=${fails}`);
+    console.log(`${game.st.hero.cls}/${game.st.hero.adv} minutes=${minutes} tps=${tps} maxStage=${game.st.maxStage} bossFails=${fails}`);
     console.log('stage reached at minute:', JSON.stringify(marks));
     console.log(`dps=${s.dps.toExponential(2)} tap=${s.tap.toExponential(2)} gold=${game.st.gold.toExponential(2)} kindred=${game.st.kindred.join(',')} tapLv=${game.st.tapLevel} items=${game.st.inventory.length} shards@dawn=${shardsForDawn(game.st)}`);
   }

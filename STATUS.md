@@ -1,31 +1,35 @@
-# Status: Emberlight v1
+# Status: Emberlight v2 (classes update)
 
 _Last updated by Claude while you were away._
 
-## ✅ Done
-- The full v1 game: tap combat, 8 Kindred, stages and regions, a boss every 5 stages with a 30s timer, 4 active skills, gear with 4 rarities, Dawn prestige, 12 relics, offline Push/Farm, autosave, export/import, and a phone and desktop layout.
-- `tools/e2e.js` runs 26 browser checks (tapping, buying, boss fail and retry, skills, gear, save/reload, offline Push vs Farm, the welcome-back popup, Dawn and relics, no horizontal scroll, no console errors). **All pass.**
-- `tools/balance-sim.js` covers pacing; the numbers are below.
+## ✅ New in v2 (your feedback)
+1. **Classes replace the Lantern.** Pick ⚔️ Swordsman, 🔮 Mage or 🗡️ Thief on a new game, each with its own mechanic and a 6-node skill tree. At **stage 50** you advance:
+   - Swordsman → 🏯 Samurai or 🛡️ Crusader
+   - Mage → 🧙 Wizard or 🧪 Witch
+   - Thief → 🥷 Assassin or 🎭 Trickster
+
+   Advancing adds a mechanic, 3 bonus skill points and 3 more tree nodes.
+2. **Equipment shows on your hero.** The helmet replaces the hair, armor colors the body, boots go on the feet, the weapon sits in hand and the ring glints. All of it is tinted by rarity, and epic or mythic gear glows. Each advanced class has its own look: kabuto, great helm and shield, star hat, witch hat, mask, feathered cap.
+3. **The hero stands in the middle** of the battlefield with the fog creature above, and the Kindred orbit around the hero. Each class has its own attack effect: slashes, magic bolts or quick cuts.
+4. **🤖 Auto button** (or press A): free, attacks 5 times a second, and stacks with your own taps and the Kindle skill.
+5. **RPG gear:** Weapon, Helmet, Armor, Boots and Ring, with names like "Mithril Longsword" or "Runed Robe", shown as a paper doll around your character.
+
+Also: a class meter on the battlefield (Combo, Mana, Venom, Iaido countdown, Ambush), a Hero tab with a badge when you have unspent points, and free skill-point resets.
 
 ## 🎛️ Decisions I made (tell me if you want any changed)
-1. **Theme:** "Emberlight". You're a lantern fighting a living fog called the Hush. The theme, names and art are all original; the only thing it shares with Tap Titans is the genre loop.
-2. **Boss every 5th stage**, not every 10th, for more frequent tension. It's a single number in `js/data.js` (`BOSS_EVERY`).
-3. **Pacing:** in the simulation, an active player (about 5 taps/s) reaches stage 60, where Dawn unlocks, in about 17 minutes, and a lighter player in about 23. Each Dawn goes further: stage 88, then 114, then 130 in 40-minute runs. If the first Dawn should take longer, raise the `1.23` in `enemyHp()` in `js/game.js` slightly.
-4. **Offline:** 60% efficiency, capped at 12h. It uses Kindred damage only, with no taps or skills. Relics can raise both.
-5. **Push mode stops at a wall:** if Kindred damage alone can't beat a boss in time, the game switches to farming the stage before it and tells you in the welcome-back popup.
-6. **Tapping during the short gap between enemies** brings the next enemy in immediately, so fast taps are never wasted.
-7. **Full bag** (20 items): the weakest unequipped item is salvaged into gold automatically.
-8. **Look:** a dark night theme only, with no light mode, because it suits the setting.
+- **Skill points:** 1 per 10 hero levels, plus 3 for advancing. Resetting your points is free. Each Dawn resets your points and lets you **switch class** for free; switching base class clears the advancement.
+- **Old saves migrate automatically:** old gear maps Wick→Weapon, Glass→Helmet, Chain→Armor, Charm→Ring, and you're asked to choose a class.
+- **Pacing:** classes and skill trees made the game much stronger, so enemy HP growth went from 1.23 to 1.27 per stage. In the simulation, an active player (about 5 taps/s) reaches stage 50 in about 5 minutes and stage 60 (Dawn) in about 9–13 minutes depending on class. All six advanced classes finish 40 minutes within stages 70–80, so they're roughly balanced.
+- **Gear slot stats:** weapon gives tap damage, helmet crit, armor Kindred damage, boots gold, and the ring rolls a random stat.
+- **Auto-tap only works while the game is open.** Offline progress still uses Kindred damage alone, as before.
 
 ## ⚠️ Needs you
-- **Turn on GitHub Pages** if you haven't yet: Settings → Pages → Deploy from a branch → `main` / root. I can't change that setting from here. The game will then be at https://doptster.github.io/emberlight/
+- **GitHub Pages:** if not on yet, go to Settings → Pages → Deploy from a branch → `main` / root. The game will then be at https://doptster.github.io/emberlight/
+- The play link also works: https://claude.ai/artifact/Fyg7duvMDE4kikWbeqTznd
 
-## 💡 Ideas for v2
-- Sound effects and haptics on phones
-- Achievements
-- More Kindred tiers past the Star Whale
-- Daily quests
-- A "next goal" hint
-- A Kindred ability tree
-- Region-specific enemy art
-- A PWA install for phones, with an offline cache
+## 💡 Ideas for next time
+- Class-specific active skills, e.g. Crusader "Shield Wall" or Witch "Cauldron"
+- Weapon sets with set bonuses
+- Sound effects and haptics
+- Achievements and daily quests
+- A third class tier

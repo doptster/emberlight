@@ -93,7 +93,7 @@ b { font-variant-numeric: tabular-nums; }
 .dpsline b { color: var(--text); }
 
 /* ---------- skills ---------- */
-.skills { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.skills { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
 .skill {
   position: relative; overflow: hidden;
   border: 1px solid var(--line); background: var(--card); border-radius: var(--radius);
@@ -132,9 +132,9 @@ b { font-variant-numeric: tabular-nums; }
 .btn:not(:disabled):active, .skill:not(:disabled):active, .seg:active { transform: translateY(1px) scale(.98); }
 
 /* ---------- tabs ---------- */
-.tabs { display: grid; grid-template-columns: repeat(4, 1fr); border-bottom: 1px solid var(--line); position: sticky; top: 49px; z-index: 4; background: var(--bg2); }
+.tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border-bottom: 1px solid var(--line); position: sticky; top: 49px; z-index: 4; background: var(--bg2); }
 @media (min-width: 900px) { .tabs { position: static; } }
-.tabs button { background: none; border: 0; padding: 11px 4px; color: var(--muted); cursor: pointer; font-weight: 600; font-size: 14px; border-bottom: 2px solid transparent; position: relative; }
+.tabs button { background: none; border: 0; padding: 11px 2px; color: var(--muted); cursor: pointer; font-weight: 600; font-size: 13px; white-space: nowrap; border-bottom: 2px solid transparent; position: relative; }
 .tabs button.active { color: var(--text); border-bottom-color: var(--ember); }
 .badge { display: inline-block; min-width: 16px; padding: 0 4px; border-radius: 99px; background: var(--bad); color: #fff; font-size: 10px; line-height: 16px; vertical-align: top; }
 .tab-body { padding: 10px var(--gutter) 24px; padding-bottom: max(24px, env(safe-area-inset-bottom)); }
@@ -201,3 +201,51 @@ textarea { width: 100%; min-height: 90px; background: var(--bg); color: var(--te
 .loot-list { display: flex; flex-direction: column; gap: 3px; font-size: 13px; }
 
 [hidden] { display: none !important; }
+
+/* ---------- v2: auto tap, class meter ---------- */
+.skill.auto .ic { font-size: 20px; }
+.skill.auto.on { border-color: var(--good); background: #1f3320; box-shadow: 0 0 12px #8fe38855; }
+.skill.auto.on .nm { color: var(--good); font-weight: 700; }
+.class-meter { position: absolute; left: 10px; bottom: 10px; pointer-events: none; background: #000a; border: 1px solid #fff2; border-radius: 10px; padding: 5px 9px; font-size: 12px; font-weight: 700; min-width: 110px; }
+.class-meter .mtr { height: 5px; border-radius: 4px; background: #fff2; margin-top: 3px; overflow: hidden; }
+.class-meter .mtr div { height: 100%; background: linear-gradient(90deg, #9fd3ff, #c58cff); }
+.class-meter.combo b { color: var(--ember); }
+.class-meter.venom b { color: var(--good); }
+
+/* ---------- v2: class picker ---------- */
+.class-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-top: 12px; }
+.class-card { text-align: left; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px; cursor: pointer; display: flex; flex-direction: column; gap: 4px; }
+.class-card:hover, .class-card:focus-visible { border-color: var(--ember); outline: none; }
+.class-card canvas { width: 100%; height: 130px; background: radial-gradient(circle at 50% 80%, #3a2a3e, #1c1420); border-radius: 8px; }
+.class-card .cn { font-weight: 800; font-size: 16px; }
+.class-card .cb { color: var(--muted); font-size: 12px; }
+.class-card ul { margin: 2px 0 0; padding-left: 16px; font-size: 12px; color: var(--text); }
+.modal.wide { width: min(100%, 640px); }
+
+/* ---------- v2: hero tab & tree ---------- */
+.hero-card { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 12px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px; margin-bottom: 12px; }
+.hero-card canvas { width: 110px; height: 140px; border-radius: 8px; background: radial-gradient(circle at 50% 85%, #3a2a3e, #1c1420); }
+.hero-card h3 { margin: 0; font-size: 17px; }
+.hero-card .mech { font-size: 13px; color: var(--muted); margin: 4px 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.chip { font-size: 11px; background: var(--card2); border: 1px solid var(--line); border-radius: 99px; padding: 2px 8px; }
+.adv-box { background: linear-gradient(160deg, #3a2a1a, #241a29); border: 1px solid #7a5a30; border-radius: var(--radius); padding: 10px 12px; margin-bottom: 12px; }
+.adv-box p { margin: 4px 0 8px; font-size: 13px; color: var(--muted); }
+.tree-tier { font-size: 12px; color: var(--muted); margin: 10px 0 6px; font-weight: 700; }
+.node .pips { display: flex; gap: 3px; margin-top: 4px; flex-wrap: wrap; }
+.node .pips i { width: 9px; height: 9px; border-radius: 50%; background: #0006; border: 1px solid var(--line); }
+.node .pips i.on { background: var(--ember); border-color: var(--ember); }
+.node .btn { min-width: 64px; }
+
+/* ---------- v2: paper doll ---------- */
+.doll { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1fr); grid-template-areas: "weapon portrait helmet" "ring portrait armor" ". portrait boots"; gap: 8px; margin-bottom: 12px; }
+.doll .portrait { grid-area: portrait; background: radial-gradient(circle at 50% 85%, #3a2a3e, #1c1420); border: 1px solid var(--line); border-radius: var(--radius); position: relative; min-height: 220px; }
+.doll .portrait canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.doll .slot { min-height: 0; }
+.doll .slot .in { overflow-wrap: anywhere; }
+@media (max-width: 560px) {
+  .class-grid { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .class-card { display: grid; grid-template-columns: 84px minmax(0, 1fr); column-gap: 10px; align-items: start; }
+  .class-card canvas { grid-row: 1 / span 4; width: 84px; height: 120px; }
+  .class-card .cb:last-child { grid-column: 2; }
+}

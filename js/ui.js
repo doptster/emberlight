@@ -540,7 +540,11 @@ export class UI {
       const fig = h('div', { class: 'tree-fig', 'data-tier': t.id });
       fig.addEventListener('click', e => {
         const g = e.target.closest && e.target.closest('[data-node]');
-        if (g) { this.selNode = g.getAttribute('data-node'); this.treeSig = ''; this.updateHeroButtons(); }
+        if (g) {
+          this.selNode = g.getAttribute('data-node'); this.treeSig = ''; this.updateHeroButtons();
+          const r = this.nodeDetail.getBoundingClientRect();
+          if (r.bottom > window.innerHeight || r.top < 0) this.nodeDetail.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        }
       });
       fig.addEventListener('keydown', e => {
         const g = e.target.closest && e.target.closest('[data-node]');

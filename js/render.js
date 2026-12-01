@@ -99,12 +99,13 @@ export class Renderer {
     if (cls === 'thief') move = special === 'ambush' ? 'ambush' : n % 2 ? 'stabB' : 'stabA';
     else if (special === 'iaido') move = 'iaido';
     else if (special === 'whirl') move = 'chop';
-    else if (adv === 'crusader' && n % 4 === 3) move = 'bash';
+    else if (adv === 'crusader' && n % 4 === 3) { this.anim.play('bash', () => { fx(); if (this.audio) this.audio.bash(); }); return; }
     else move = burst || n % 3 === 2 ? 'chop' : n % 2 ? 'slashB' : 'slashA';
     this.anim.play(move, fx);
   }
 
   launchOrb(d, big) {
+    if (this.audio) this.audio.cast(big);
     const tip = this.weaponTip, ep = this.enemyPos;
     const meteor = d.special === 'meteor';
     this.orbs.push({
@@ -117,6 +118,7 @@ export class Renderer {
   }
 
   impact({ dmg, crit, x, y, auto, burst, special }) {
+    if (this.audio) this.audio.impact(this.game.st.hero.cls, { special, crit, auto, burst });
     const ep = this.enemyPos;
     const tx = x ?? ep.x + (Math.random() - 0.5) * 60;
     const ty = y ?? ep.y + (Math.random() - 0.5) * 40;
@@ -489,6 +491,7 @@ export class Renderer {
           }
         },
         shake: n => { if (!this.reduced) this.shake = Math.max(this.shake, n); },
+        sound: id => { if (this.audio) this.audio.kin(id); },
       };
     }
     const info = this._kinInfo;

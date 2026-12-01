@@ -75,6 +75,7 @@ export class KindredScene {
   onStart() {}
 
   onImpact(id, s, info) {
+    if (info.sound) info.sound(id);
     const P = this.pos(id, info), e = info.enemy, u = this.unit(info, id);
     switch (id) {
       case 'candle':

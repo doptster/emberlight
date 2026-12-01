@@ -88,13 +88,6 @@ export class UI {
   // ---------- static bindings ----------
   bindStatic() {
     document.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => this.showTab(b.dataset.tab)));
-    document.querySelectorAll('.offline-toggle .seg').forEach(b => b.addEventListener('click', () => {
-      this.game.st.offlineMode = b.dataset.mode;
-      this.toast(b.dataset.mode === 'push'
-        ? '🔥 Push: while you are away your Kindred clear new stages until they hit a wall, then farm.'
-        : '🌾 Farm: while you are away your Kindred farm your current stage for steady gold.');
-      this.hooks.save();
-    }));
     $('btn-offline-info').addEventListener('click', () => this.offlineHelp());
     $('btn-boss').addEventListener('click', () => {
       const st = this.game.st;
@@ -359,7 +352,7 @@ export class UI {
         <p>Your class (Swordsman, Mage or Thief) has its own mechanic and skill tree in the <b>Hero</b> tab, and advances at stage ${ADVANCE_STAGE} into one of two advanced classes. Skills (keys <b>1–4</b>) unlock as you go deeper. Gear drops from enemies and shows on your hero; equip the best piece for each slot (▲ means it's an upgrade).</p>
         <p>From stage ${DAWN_UNLOCK_STAGE}, you can let the <b>Dawn</b> break: you restart, but earn Starshards for permanent Relics, and every run goes further. Each Dawn also lets you pick a new class for free.</p>
         <h4>While you're away</h4>
-        <p><b>🔥 Push</b>: your Kindred keep clearing new stages and bosses as far as their damage alone allows, then farm at the wall. <b>🌾 Farm</b>: they loop your current stage for safe, steady gold. Offline runs at ${pct(0.6)} efficiency for up to 12h, and Relics improve both.</p>
+        <p>Your Kindred keep pushing into new stages. Any boss their damage can beat in time is defeated automatically. Only a boss that's too strong stops them, and then they keep fighting the stage before it, so you still earn gold and gear based on your damage. Offline runs at ${pct(0.6)} efficiency for up to 12h, and Relics improve both.</p>
       </div>`;
     const artWrap = $('art-styles');
     for (const sty of STYLES) {
@@ -472,11 +465,6 @@ export class UI {
     $('stat-tap').textContent = fmt(s.tap);
     $('stat-dps').textContent = fmt(s.dps);
     $('stat-crit').textContent = pct(s.critChance);
-    document.querySelectorAll('.offline-toggle .seg').forEach(b => {
-      const on = b.dataset.mode === st.offlineMode;
-      b.classList.toggle('on', on);
-      b.setAttribute('aria-checked', on);
-    });
     const unseen = st.inventory.filter(i => !this.seenItems.has(i.id)).length;
     $('gear-badge').hidden = unseen === 0;
     $('gear-badge').textContent = unseen;
@@ -774,8 +762,9 @@ export class UI {
 
   offlineHelp() {
     this.modal(`<h2>While you're away</h2>
-      <p><b>🔥 Push</b>: your Kindred keep fighting into new stages, including bosses, as long as their damage alone can beat them in time. At the first wall they farm the last stage they cleared.</p>
-      <p><b>🌾 Farm</b>: they stay on your current stage and farm it for safe, steady gold.</p>
+      <p>🔥 Your Kindred keep <b>pushing</b> into new stages.</p>
+      <p>⚔️ <b>Bosses</b> are beaten automatically when their damage can finish the boss in time.</p>
+      <p>🧱 Only a boss that's <b>too strong</b> stops them. They then keep fighting the stage before it, so gold and gear still flow, scaled by your damage. Next time you're away they try the boss again.</p>
       <p>Offline progress uses Kindred damage only (no taps or skills), at ${pct(this.game.stats.offlineEff)} efficiency for up to ${this.game.stats.offlineCapH}h. The Night Watch and Long Night relics improve this.</p>`);
   }
 
@@ -783,14 +772,15 @@ export class UI {
     const r = sum.items.map(it => { const rr = rarity(it.rarity); return `<div style="color:${rr.color}">${slotDef(it.slot).icon} ${it.name}</div>`; }).join('');
     const stages = sum.endStage - sum.startStage;
     this.modal(`<h2>🌙 While you were away…</h2>
-      <p>${sum.mode === 'push' ? '🔥 Your Kindred pushed into the Hush.' : '🌾 Your Kindred farmed steadily.'}</p>
+      <p>${stages > 0 ? `🔥 Your Kindred pushed from stage <b>${sum.startStage}</b> to <b>${sum.endStage}</b>.` : '🔥 Your Kindred held the line and kept fighting.'}</p>
+      ${sum.bosses ? `<p>⚔️ They defeated <b>${sum.bosses}</b> boss${sum.bosses > 1 ? 'es' : ''} on their own.</p>` : ''}
       <div class="sum">
         <span>Time away</span><span>${fmtTime(sum.seconds)}${sum.capped ? ' (capped)' : ''}</span>
         <span>Enemies burned</span><span>${fmt(sum.kills)}</span>
         <span>Gold earned</span><span>🪙 ${fmt(sum.gold)}</span>
         <span>Stages gained</span><span>${stages > 0 ? '+' + stages : '0'} (now ${sum.endStage})</span>
       </div>
-      ${sum.wall ? `<p>🧱 Your Kindred could not beat the boss at stage ${sum.wall} alone. Help them out!</p>` : ''}
+      ${sum.wall ? `<p>🧱 Held at the boss on stage <b>${sum.wall}</b>. Your Kindred fought stage ${sum.wall - 1} for rewards. Grow stronger and defeat it!</p>` : ''}
       ${sum.items.length ? `<p>Gear found:</p><div class="loot-list">${r}</div>` : ''}`,
     [{ label: 'Welcome back!', cls: 'btn' }]);
   }

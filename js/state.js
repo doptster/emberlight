@@ -52,6 +52,7 @@ export function migrate(st) {
   for (const s of SKILLS) if (st.skills && st.skills[s.id]) out.skills[s.id] = { ...st.skills[s.id] };
   out.autoTap = !!st.autoTap;
   out.dev = { ...base.dev, ...(st.dev || {}) };
+  out.audio = { ...base.audio, ...(st.audio || {}) };
   // v2 -> v3: trees became diagrams with prerequisites; refund trees that no longer fit.
   if (!treeValid(out.hero)) { out.hero.tree = {}; out.hero.treeRefunded = true; }
   out.kindred = KINDRED.map((_, i) => (st.kindred && st.kindred[i]) || 0);

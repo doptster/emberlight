@@ -26,9 +26,14 @@ The world has gone quiet under the **Hush**, a living fog that swallows every li
 - **Active skills (keys 1–4):** Flare Burst, Ember Rain (gold ×3), Kindle (auto-tap) and Hearthsong (Kindred damage ×2).
 - **Gear:** four rarities. Each slot has a main stat (weapon: tap damage, helmet: crit, armor: Kindred damage, boots: gold) plus random extras. Salvage what you don't need.
 - **Dawn (prestige):** from stage 60 you can reset for Starshards, which buy 12 permanent **Relics**.
-- **Offline progress:** choose what happens while you're away:
-  - 🔥 **Push:** your Kindred clear new stages and bosses as far as their damage allows, then farm at the wall.
-  - 🌾 **Farm:** your Kindred loop your current stage for steady gold.
+- **Offline progress:** while you're away your Kindred always push forward. They beat any boss their damage can finish in time. Only a boss that's too strong stops them, and then they keep fighting the stage before it, so gold and gear scale with your damage.
+- **Sound:** synthesized live in the browser (no audio files):
+  - attack, hit, crit, kill, gold, loot, boss, skill and level-up effects;
+  - a signature sound for each Kindred;
+  - a gentle generative music-box soundtrack that changes with each region.
+
+  Use 🔊 in the header, or ☰ More → Sound for volumes.
+- **Storybook look:** parchment menus, ink lines and serif titles to match the Storybook art style.
 - Autosave, plus export/import of your save code. Works on phone and desktop.
 
 ## Art Lab

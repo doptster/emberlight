@@ -2,7 +2,27 @@
 
 _Last updated by Claude while you were away._
 
-## ✅ New: Storybook art style (your pick from the Art Lab)
+## ✅ New: Storybook menus, always-Push offline, sound
+- **Menus restyled as a storybook:**
+  - cream parchment pages with a subtle paper grain;
+  - ink-brown text and rules, sepia buttons with ink outlines, Fraunces serif titles;
+  - the battlefield framed like a book illustration;
+  - item rarity colors darkened so they read on paper.
+- **While you're away it always pushes.** The 🔥 Push / 🌾 Farm choice is gone.
+  - Your Kindred clear new stages and **automatically beat any boss their damage can finish in time**.
+  - Only an **underleveled** boss stops them. They then keep fighting the stage before it, so you still earn gold and gear scaled by your damage. Next time you're away they try the boss again.
+  - The welcome-back popup says how far they pushed, how many bosses they beat, or where they were held.
+- **Sound** (all synthesized in the browser; no audio files):
+  - **Attacks:** sword whoosh and ping, staff shimmer and bell, dagger whisk, shield clang, iaido ring.
+  - **Hits and rewards:** hit thump, crit chime, enemy "poof", coin tinkle, loot sparkle that rises with rarity.
+  - **Bosses:** boss drum, plus victory and defeat jingles.
+  - **Skills, level-ups and milestones:** sounds for skills, level-ups, skill points, advancement and Dawn.
+  - **Kindred:** each has its own quiet sound (toad *thwip*, owl swoop, golem rumble, stag chime, whale hum...).
+  - **Music:** a gentle generative music-box soundtrack over a soft pad and wind. It changes key and tone per region and adds a drum pulse during boss fights.
+  - **Controls:** 🔊 in the header mutes everything; ☰ More → Sound has Music and Effects sliders.
+  - Fast auto-attacks are rate-limited and quieter so the sound stays pleasant.
+
+## ✅ Storybook art style (your pick from the Art Lab)
 - The game now uses **F · Storybook** by default: warm paper grain, soft brown ink outlines and watercolor tones on the battlefield (hero, Kindred, enemies and effects) and on every portrait (Hero tab, gear doll, class picker).
 - **☰ More → Art style** switches between all six Lab styles at any time (Flat Ember, Bold Cartoon, Chibi, Pixel 16-bit, Shadow & Ember, Storybook). It changes looks only, never gameplay, and it's saved with your game.
 - Art Lab: https://claude.ai/artifact/BMYo2Ftqf4AbdggZJMZ66H

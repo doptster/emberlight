@@ -1,7 +1,9 @@
 // Offline progress: simulate time away using Kindred DPS only, in coarse
-// chunks (per stage), never tick-by-tick. Two modes chosen by the player:
-//   push: clear new stages while DPS alone can; at the first wall, farm.
-//   farm: loop the current (last cleared) stage for steady gold.
+// chunks (per stage), never tick-by-tick. Always pushes forward:
+//   - clears new stages; a boss is auto-won when DPS beats it in time,
+//   - only an underleveled boss stops the push (a "wall"),
+//   - leftover time fights the highest cleared stage again, so rewards scale
+//     with DPS whether stuck at a wall or far overleveled.
 import { ENEMIES_PER_STAGE, RESPAWN_DELAY } from './data.js';
 import { enemyHp, bossHp, goldFor, isBossStage, computeStats } from './game.js';
 import { makeItem, familyOf } from './loot.js';
@@ -19,7 +21,7 @@ export function applyOffline(game, seconds) {
   const t = Math.min(seconds, capSec);
   st.clock += seconds; // cooldowns progress with real time
   const summary = {
-    seconds, simulated: t, capped: seconds > capSec, mode: st.offlineMode,
+    seconds, simulated: t, capped: seconds > capSec, bosses: 0,
     startStage: st.stage, endStage: st.stage, gold: 0, kills: 0, items: [], wall: null,
   };
   const dps = stats.dps * stats.offlineEff;
@@ -31,7 +33,7 @@ export function applyOffline(game, seconds) {
   // If parked on a boss stage, drop back to the farmable stage before it.
   if (isBossStage(stage)) stage = Math.max(1, stage - 1);
 
-  if (st.offlineMode === 'push' && !st.farming) {
+  {
     let guard = 0;
     while (remaining > 0 && guard++ < 20000) {
       const next = stage + 1;
@@ -48,18 +50,17 @@ export function applyOffline(game, seconds) {
         if (tKill + RESPAWN_DELAY > remaining) break;
         remaining -= tKill + RESPAWN_DELAY;
         summary.kills += 1;
+        summary.bosses += 1;
         summary.gold += goldFor(next, true) * goldMult;
         summary.items.push(makeItem(next, game.rng, true, familyOf(st)));
         stage = next + 1;
       } else {
         stage = next;
       }
-      // Stop pushing when a stage takes far too long; farming is better.
-      if (perKill > 30) break;
     }
   }
 
-  // Farm whatever time is left on the current stage.
+  // Fight the same enemies on the highest cleared stage with the time left.
   if (remaining > 0) {
     const perKill = enemyHp(stage) / dps + RESPAWN_DELAY;
     const kills = Math.floor(remaining / perKill);
@@ -84,7 +85,8 @@ export function applyOffline(game, seconds) {
     if (stage > st.maxStage) st.maxStage = stage;
     if (stage > st.stats.bestStage) st.stats.bestStage = stage;
   }
-  if (summary.wall) st.farming = true;
+  // Stuck at an underleveled boss: hold before it. Otherwise keep advancing.
+  st.farming = !!summary.wall;
   summary.endStage = st.stage;
   for (const it of summary.items) game.addItem(it);
   finish(game, summary);

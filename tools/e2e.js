@@ -27,7 +27,7 @@ const check = (name, cond, extra = '') => {
 
 async function main() {
   await new Promise(r => setTimeout(r, 700));
-  const browser = await playwright.chromium.launch();
+  const browser = await playwright.chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
@@ -61,6 +61,21 @@ async function main() {
   check('taps kill enemies', st.stats.kills >= 10, `kills=${st.stats.kills}`);
   check('kills give gold', st.stats.goldEarned > 0, `gold=${st.stats.goldEarned}`);
   check('taps counted', st.stats.taps >= 150, `taps=${st.stats.taps}`);
+  // --- sound ---
+  const snd = await page.evaluate(async () => {
+    const a = window.emberlight.audio;
+    await new Promise(r => setTimeout(r, 300));
+    return { supported: a.supported, state: a.ctx && a.ctx.state, impact: a.stats.impact || 0, kill: a.stats.kill || 0, gold: a.stats.gold || 0 };
+  });
+  check('sound unlocks on the first tap and plays hits, kills and gold', !snd.supported || (snd.state === 'running' && snd.impact > 0 && snd.kill > 0 && snd.gold > 0), JSON.stringify(snd));
+  await page.click('#btn-sound');
+  const muted = await page.evaluate(async () => {
+    const a = window.emberlight.audio, before = a.stats.impact || 0;
+    for (let i = 0; i < 5; i++) { window.emberlight.game.tap(0, 0); await new Promise(r => setTimeout(r, 120)); }
+    return { muted: window.emberlight.game.st.audio.muted, played: (a.stats.impact || 0) - before };
+  });
+  check('🔇 mute stops sound effects', muted.muted && muted.played === 0, JSON.stringify(muted));
+  await page.click('#btn-sound');
   check('Swordsman builds Combo from fast taps', st.combat.combo > 0 || st.stats.kills > 0);
 
   // --- auto tap ---
@@ -288,25 +303,31 @@ async function main() {
   st = await S();
   check('save restores after reload', st.stage >= savedStage && st.kindred[0] >= 1 && st.hero.cls === 'sword', `stage=${st.stage}`);
 
-  // --- offline: push vs farm ---
+  // --- offline: always push; bosses auto-won when strong enough ---
+  check('Push/Farm toggle is gone', (await page.locator('.offline-toggle').count()) === 0 && await page.isVisible('.offline-note'));
   const offline = await page.evaluate(() => {
-    const em = window.emberlight;
-    const base = JSON.stringify(em.game.st);
-    const run = mode => {
-      const g = em.game;
+    const em = window.emberlight, g = em.game;
+    const base = JSON.stringify(g.st);
+    const run = (kindred, stage, farming) => {
       Object.assign(g.st, JSON.parse(base));
-      g.st.stage = 6; g.st.maxStage = 6; g.st.farming = false;
-      g.st.kindred = [60, 40, 20, 0, 0, 0, 0, 0];
-      g.st.offlineMode = mode; g.refresh();
+      g.st.stage = stage; g.st.maxStage = stage; g.st.farming = farming; g.st.tapLevel = 1;
+      g.st.kindred = kindred; g.st.relics = Object.fromEntries(Object.keys(g.st.relics).map(k => [k, 0])); g.st.hero.tree = {};
+      g.st.equipped = { weapon: null, helmet: null, armor: null, boots: null, ring: null };
+      g.refresh();
       const s = em.applyOffline(7200);
-      return { stage: g.st.stage, gold: s.gold, kills: s.kills };
+      return { stage: g.st.stage, gold: s.gold, kills: s.kills, bosses: s.bosses, wall: s.wall, farming: g.st.farming };
     };
-    const push = run('push');
-    const farm = run('farm');
-    return { push, farm };
+    return {
+      strong: run([200, 150, 120, 80, 40, 0, 0, 0], 6, false),
+      weak: run([1, 0, 0, 0, 0, 0, 0, 0], 4, false),
+      retry: run([200, 150, 120, 80, 40, 0, 0, 0], 9, true),
+    };
   });
-  check('offline Push gains stages', offline.push.stage > 6, JSON.stringify(offline.push));
-  check('offline Farm stays put but earns gold', offline.farm.stage === 6 && offline.farm.gold > 0, JSON.stringify(offline.farm));
+  check('offline: a strong hero auto-beats bosses and pushes on', offline.strong.stage > 20 && offline.strong.bosses >= 3, JSON.stringify(offline.strong));
+  check('offline: an underleveled hero holds before the boss and still earns', offline.weak.stage === 4 && offline.weak.wall === 5 && offline.weak.gold > 0 && offline.weak.farming, JSON.stringify(offline.weak));
+  check('offline: a hero stuck at a wall retries the boss once stronger', offline.retry.stage > 10 && offline.retry.bosses >= 1, JSON.stringify(offline.retry));
+  const popup = await page.textContent('#modal-body');
+  check('welcome-back popup explains the push', /pushed from stage|held the line/i.test(popup) && !/Farm/.test(popup));
   check('offline popup shown', await page.isVisible('#modal'));
   await page.screenshot({ path: path.join(outDir, 'offline.png') });
   await page.click('#modal-actions button');
@@ -368,6 +389,14 @@ async function main() {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.waitForTimeout(400);
   await page.screenshot({ path: path.join(outDir, 'desktop.png') });
+
+  // --- sound settings ---
+  await page.click('[data-tab="more"]');
+  await page.waitForTimeout(200);
+  check('More tab has Sound sliders', await page.isVisible('#vol-music') && await page.isVisible('#vol-sfx') && await page.isVisible('#vol-mute'));
+  await page.fill('#vol-music', '20');
+  await page.locator('#vol-music').dispatchEvent('input');
+  check('music slider saves its volume', await page.evaluate(() => Math.abs(window.emberlight.game.st.audio.music - 0.2) < 0.01));
 
   // --- art style setting ---
   await page.click('[data-tab="more"]');

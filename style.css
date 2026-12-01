@@ -272,7 +272,7 @@ textarea { width: 100%; min-height: 90px; background: var(--bg); color: var(--te
 .tn .tb { fill: #0007; }
 .tn .tf { fill: var(--ember); }
 .tn.maxed .tf { fill: var(--gold); }
-.node-detail { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; margin-top: 8px; position: sticky; bottom: 8px; box-shadow: 0 -6px 20px #0008; }
+.node-detail { background: var(--card); border: 1px solid var(--ember); border-radius: var(--radius); padding: 12px; margin-top: 8px; scroll-margin: 12px; }
 .nd-head { display: flex; gap: 10px; align-items: center; }
 .nd-ic { font-size: 28px; width: 44px; height: 44px; display: grid; place-items: center; background: var(--card2); border-radius: 10px; }
 .nd-name { font-weight: 800; font-size: 16px; }

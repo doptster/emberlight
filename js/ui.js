@@ -12,6 +12,7 @@ import {
 import { formatStat, equippedItems } from './loot.js';
 import { CLASSES, ADVANCED, ADVANCE_STAGE, AUTO_TAP_RATE, classDef, advDef, treeNodes, nodeUnlocked, missingReqs } from './classes.js';
 import { drawHero, lookFromState } from './hero-art.js';
+import { STYLES, drawStyledPortrait } from './art-styles.js';
 import { fmt, fmtTime, pct } from './format.js';
 
 const $ = id => document.getElementById(id);
@@ -342,6 +343,8 @@ export class UI {
     root.innerHTML = `
       <div class="row-head"><h3>Stats</h3></div>
       <div class="stat-grid" id="stat-grid"></div>
+      <div class="row-head"><h3>Art style</h3><span class="help">Looks only, no gameplay change</span></div>
+      <div class="art-styles" id="art-styles"></div>
       <div class="row-head"><h3>Save</h3><span class="help" id="save-note"></span></div>
       <div class="btn-row">
         <button type="button" class="btn small ghost" id="btn-save">💾 Save now</button>
@@ -358,6 +361,20 @@ export class UI {
         <h4>While you're away</h4>
         <p><b>🔥 Push</b>: your Kindred keep clearing new stages and bosses as far as their damage alone allows, then farm at the wall. <b>🌾 Farm</b>: they loop your current stage for safe, steady gold. Offline runs at ${pct(0.6)} efficiency for up to 12h, and Relics improve both.</p>
       </div>`;
+    const artWrap = $('art-styles');
+    for (const sty of STYLES) {
+      const b = h('button', { type: 'button', class: 'art-btn', 'data-style': sty.id, title: sty.blurb },
+        `<b>${sty.id}</b> ${sty.name}${sty.id === 'F' ? ' <span class="chip">default</span>' : ''}`);
+      b.addEventListener('click', () => {
+        this.game.st.artStyle = sty.id;
+        this.hooks.save();
+        this.gearDirty = true; this.heroDirty = true;
+        this.updateArtButtons();
+        this.toast(`🎨 Art style: <b>${sty.name}</b>`);
+      });
+      artWrap.appendChild(b);
+    }
+    this.updateArtButtons();
     $('btn-save').addEventListener('click', () => { this.hooks.save(); this.toast('💾 Saved'); });
     $('btn-export').addEventListener('click', () => {
       const code = this.hooks.exportSave();
@@ -375,6 +392,10 @@ export class UI {
          } }]);
     });
     $('btn-reset').addEventListener('click', () => this.confirm('Hard reset?', 'This erases <b>all</b> progress, including relics and Starshards. This cannot be undone.', () => this.hooks.reset(), 'Erase everything', 'btn danger'));
+  }
+
+  updateArtButtons() {
+    document.querySelectorAll('.art-btn').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.style === (this.game.st.artStyle || 'F'))));
   }
 
   updateMore() {
@@ -481,10 +502,10 @@ export class UI {
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     canvas.width = Math.max(1, r.width * dpr); canvas.height = Math.max(1, r.height * dpr);
     const ctx = canvas.getContext('2d');
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, r.width, r.height);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
     if (!this.game.st.hero.cls) return;
-    drawHero(ctx, r.width / 2, r.height * 0.95, Math.min(r.height * scale, r.width * 1.5), lookFromState(this.game.st), 0, 0);
+    drawStyledPortrait(ctx, r.width, r.height, dpr, this.game.st.artStyle, c => drawHero(c, r.width / 2, r.height * 0.95, Math.min(r.height * scale, r.width * 1.5), lookFromState(this.game.st), 0, 0));
   }
 
   buildHero() { /* rendered on demand in renderHero */ }
@@ -686,8 +707,9 @@ export class UI {
     requestAnimationFrame(() => {
       const r = cv.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
       cv.width = r.width * dpr; cv.height = r.height * dpr;
-      const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      drawHero(ctx, r.width / 2, r.height * 0.95, r.height * 0.85, { family, adv, gear: adv ? { weapon: { r: 'rare', c: '#8fb8e8', v: 0 }, helmet: { r: 'rare', c: '#8fb8e8', v: 0 }, armor: { r: 'rare', c: '#8fb8e8', v: 0 }, boots: { r: 'rare', c: '#8fb8e8', v: 0 } } : {} }, 0, 0);
+      const ctx = cv.getContext('2d');
+      const sid = this.game.st.artStyle;
+      drawStyledPortrait(ctx, r.width, r.height, dpr, sid, c => drawHero(c, r.width / 2, r.height * 0.95, r.height * 0.85, { family, adv, prop: sid === 'C' ? { head: 1.6, leg: 0.62, arm: 0.85 } : null, gear: adv ? { weapon: { r: 'rare', c: '#8fb8e8', v: 0 }, helmet: { r: 'rare', c: '#8fb8e8', v: 0 }, armor: { r: 'rare', c: '#8fb8e8', v: 0 }, boots: { r: 'rare', c: '#8fb8e8', v: 0 } } : {} }, 0, 0));
     });
     return b;
   }

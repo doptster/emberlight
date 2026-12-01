@@ -30,6 +30,7 @@ export function newState() {
     equipped: { weapon: null, helmet: null, armor: null, boots: null, ring: null },
     hero: { cls: null, adv: null, tree: {}, switchPending: false },
     autoTap: false,
+    artStyle: 'F',       // Storybook (chosen in the Art Lab); see ☰ More → Art style
     dev: { spBonus: 0 },  // dev-mode only: bonus skill points for testing
     combat: { combo: 0, lastTapAt: -99, mana: 0, tapCount: 0, venom: 0 },
     nextItemId: 1,

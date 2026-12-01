@@ -369,6 +369,26 @@ async function main() {
   await page.waitForTimeout(400);
   await page.screenshot({ path: path.join(outDir, 'desktop.png') });
 
+  // --- art style setting ---
+  await page.click('[data-tab="more"]');
+  await page.waitForTimeout(300);
+  check('Storybook (F) is the default art style', await page.evaluate(() => window.emberlight.game.st.artStyle === 'F') && (await page.getAttribute('.art-btn[data-style="F"]', 'aria-pressed')) === 'true');
+  const styleRun = await page.evaluate(async () => {
+    const out = {};
+    for (const id of ['A', 'B', 'C', 'D', 'E', 'F']) {
+      document.querySelector(`.art-btn[data-style="${id}"]`).click();
+      await new Promise(r => setTimeout(r, 180));
+      const c = document.getElementById('canvas');
+      out[id] = window.emberlight.renderer.L.style === id && c.toDataURL().length > 5000;
+    }
+    return out;
+  });
+  check('all 6 art styles render on the battlefield', Object.values(styleRun).every(Boolean), JSON.stringify(styleRun));
+  await page.click('[data-tab="gear"]');
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: path.join(outDir, 'storybook-gear.png') });
+  await page.click('[data-tab="upgrades"]');
+
   check('normal mode shows no dev UI', !(await page.isVisible('#dev-btn')) && !(await page.isVisible('#dev-badge')));
 
   // --- developer mode (fresh context) ---

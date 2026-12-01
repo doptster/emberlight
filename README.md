@@ -32,6 +32,8 @@ The world has gone quiet under the **Hush**, a living fog that swallows every li
 - Autosave, plus export/import of your save code. Works on phone and desktop.
 
 ## Art Lab
+The game uses **F · Storybook** by default (picked in the Art Lab). You can switch to any of the six styles under ☰ More → Art style.
+
 `lab.html` is a side-by-side review of six art styles for the hero and Kindred: Flat Ember (current), Bold Cartoon, Chibi, Pixel 16-bit, Shadow & Ember and Storybook. They all play the same attack animations. Switch class, gear and Kindred; tap a card to watch it large; then pick a favorite. On GitHub Pages it lives at `/emberlight/lab.html`.
 
 ## Developer mode (for testing)

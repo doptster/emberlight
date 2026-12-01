@@ -418,6 +418,26 @@ async function main() {
   check('Exit dev mode hides the dev UI', !(await dev.isVisible('#dev-btn')) && !(await dev.isVisible('#dev-badge')));
   await dctx.close();
 
+  // --- Art Lab page ---
+  const lab = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  lab.on('pageerror', e => errors.push('lab: ' + e.message));
+  lab.on('console', m => { if (m.type() === 'error') errors.push('lab: ' + m.text()); });
+  await lab.goto(URL + 'lab.html');
+  await lab.waitForTimeout(900);
+  check('Art Lab shows 6 style cards', (await lab.locator('.card').count()) === 6);
+  const moving = await lab.evaluate(async () => {
+    const snap = () => [...document.querySelectorAll('.card canvas')].map(c => c.toDataURL().length + ':' + c.toDataURL().slice(-40));
+    const a = snap(); await new Promise(r => setTimeout(r, 400)); const b = snap();
+    return a.filter((x, i) => x !== b[i]).length;
+  });
+  check('every Art Lab card is animating', moving === 6, `moving=${moving}`);
+  await lab.locator('#ctl-hero button', { hasText: 'Witch' }).click();
+  check('Art Lab class switcher works', await lab.evaluate(() => window.lab.opts.hero === 5));
+  await lab.locator('.card[data-style="B"] .pick').click();
+  check('Art Lab remembers the pick', await lab.evaluate(() => localStorage.getItem('emberlight.artPick') === 'B') && await lab.isVisible('#pickbar'));
+  await lab.screenshot({ path: path.join(outDir, 'lab.png') });
+  await lab.close();
+
   check('no console errors', errors.length === 0, errors.join(' | '));
   await browser.close();
 }

@@ -171,6 +171,8 @@ export function drawHeroRig(ctx, x, y, H, look, pose, t, view = 'back') {
   const adv = look.adv;
   const g = look.gear || {};
   const p = { ...(GUARD[fam] || BASE_POSE), ...pose };
+  // optional proportions (used by the Art Lab's Chibi style); defaults = game look
+  const PR = { head: 1, leg: 1, arm: 1, ...(look.prop || {}) };
   const back = view === 'back';
   const out = { tip: null, grip: null, tip2: null, orb: null };
   const breath = Math.sin(t * 2.4);
@@ -200,9 +202,9 @@ export function drawHeroRig(ctx, x, y, H, look, pose, t, view = 'back') {
   if (!back) ctx.scale(-1, 1);
 
   // --- legs (two-bone IK from hip to foot) ---
-  const hipY = -(47 - 4 * p.stance - 7 * p.crouch - breath * 0.5) * u;
+  const hipY = -(47 * PR.leg - 4 * p.stance - 7 * p.crouch - breath * 0.5) * u;
   const footX = (6 + 7 * p.stance) * u;
-  const L = 23.5 * u;
+  const L = 23.5 * u * PR.leg;
   const legs = [];
   for (const side of [-1, 1]) {
     const hx = side * 6 * u, fx = side * footX, fy = 0;
@@ -322,15 +324,15 @@ export function drawHeroRig(ctx, x, y, H, look, pose, t, view = 'back') {
   if (back) drawCape(true);
 
   // --- head ---
-  const headX = midX * 0.85 + Math.sin(p.lean) * 2 * u, headY = shY - 12 * u;
+  const headX = midX * 0.85 + Math.sin(p.lean) * 2 * u, headY = shY - 12 * u * PR.head;
   ctx.fillStyle = shade(SKIN, -0.12); ctx.fillRect(headX - 3.5 * u, shY - 5 * u, 7 * u, 6 * u);
-  drawHead(ctx, u, headX, headY, fam, adv, helm, back, t);
+  drawHead(ctx, u, headX, headY, fam, adv, helm, back, t, PR.head);
 
   // --- arms ---
   const sleeveC = armor && fam !== 'staff' ? shade(armC, -0.12) : shade(cloth, -0.08);
   const armPts = (sh, a, e) => {
-    const d1 = dir(a), el = { x: sh.x + d1.x * 13 * u, y: sh.y + d1.y * 13 * u };
-    const d2 = dir(a + e), hand = { x: el.x + d2.x * 13 * u, y: el.y + d2.y * 13 * u };
+    const d1 = dir(a), el = { x: sh.x + d1.x * 13 * u * PR.arm, y: sh.y + d1.y * 13 * u * PR.arm };
+    const d2 = dir(a + e), hand = { x: el.x + d2.x * 13 * u * PR.arm, y: el.y + d2.y * 13 * u * PR.arm };
     return { el, hand };
   };
   const point = (lx2, ly2) => { const m = ctx.getTransform(); const q = m.transformPoint(new DOMPoint(lx2, ly2)); return { x: q.x, y: q.y }; };
@@ -393,9 +395,10 @@ export function drawHeroRig(ctx, x, y, H, look, pose, t, view = 'back') {
   return out;
 }
 
-function drawHead(ctx, u, hx, hy, fam, adv, helm, back, t) {
+function drawHead(ctx, u, hx, hy, fam, adv, helm, back, t, scale = 1) {
   ctx.save();
   ctx.translate(hx, hy);
+  if (scale !== 1) ctx.scale(scale, scale);
   // ears
   ctx.fillStyle = SKIN;
   ctx.beginPath(); ctx.arc(-9.8 * u, 1 * u, 2.4 * u, 0, Math.PI * 2); ctx.arc(9.8 * u, 1 * u, 2.4 * u, 0, Math.PI * 2); ctx.fill();

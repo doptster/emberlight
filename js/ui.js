@@ -687,7 +687,7 @@ export class UI {
       const r = cv.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
       cv.width = r.width * dpr; cv.height = r.height * dpr;
       const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      drawHero(ctx, r.width / 2, r.height * 0.95, r.height * 0.85, { family, adv, gear: adv ? { weapon: 'rare', helmet: 'rare', armor: 'rare', boots: 'rare' } : {} }, 0, 0);
+      drawHero(ctx, r.width / 2, r.height * 0.95, r.height * 0.85, { family, adv, gear: adv ? { weapon: { r: 'rare', c: '#8fb8e8', v: 0 }, helmet: { r: 'rare', c: '#8fb8e8', v: 0 }, armor: { r: 'rare', c: '#8fb8e8', v: 0 }, boots: { r: 'rare', c: '#8fb8e8', v: 0 } } : {} }, 0, 0);
     });
     return b;
   }

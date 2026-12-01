@@ -170,19 +170,47 @@ async function main() {
   const anim = await page.evaluate(async () => {
     const em = window.emberlight; em.game.chooseClass('sword');
     em.game.st.stage = 3; em.game.spawn(0); em.game.st.enemy.hp = em.game.st.enemy.maxHp = 1e15;
+    await new Promise(r => setTimeout(r, 1500));
+    const guard = em.renderer.anim.pose.a1;
     em.game.tap(0, 0);
     const busy = em.renderer.anim.busy;
-    await new Promise(r => setTimeout(r, 120));
-    const mid = em.renderer.anim.pose.arm;
-    await new Promise(r => setTimeout(r, 600));
-    return { busy, mid, idle: !em.renderer.anim.busy, end: em.renderer.anim.pose.arm };
+    // sample through the swing; keep the furthest point from the guard
+    // (either arm may lead: a Crusader's 4th hit is a shield bash)
+    const g0 = { ...em.renderer.anim.guard };
+    let mid = 0, lunge = 0;
+    for (let i = 0; i < 20; i++) {
+      await new Promise(r => setTimeout(r, 30));
+      const p = em.renderer.anim.pose;
+      mid = Math.max(mid, Math.abs(p.a1 - g0.a1) + Math.abs(p.a2 - g0.a2) + p.lunge);
+      lunge = Math.max(lunge, p.lunge);
+    }
+    await new Promise(r => setTimeout(r, 900));
+    return { busy, guard, mid, lunge, idle: !em.renderer.anim.busy, end: em.renderer.anim.pose.a1 };
   });
-  check('tap starts an attack animation that returns to idle', anim.busy && Math.abs(anim.mid - 0.45) > 0.3 && anim.idle && Math.abs(anim.end - 0.45) < 0.01, JSON.stringify(anim));
+  check('hero holds a guard stance (sword raised, not hanging)', Math.abs(anim.guard - 0.75) < 0.05, JSON.stringify(anim));
+  check('tap plays a big attack that returns to the guard', anim.busy && anim.mid > 1.5 && anim.lunge > 0.3 && anim.idle && Math.abs(anim.end - anim.guard) < 0.02, JSON.stringify(anim));
+
+  // --- Kindred on the battlefield ---
+  const kin = await page.evaluate(async () => {
+    const em = window.emberlight, g = em.game;
+    g.st.kindred = [3, 3, 3, 3, 3, 3, 3, 3]; g.refresh();
+    em.renderer.kin.state = {};
+    await new Promise(r => setTimeout(r, 300));
+    for (const s of Object.values(em.renderer.kin.state)) s.next = 0;
+    await new Promise(r => setTimeout(r, 150));
+    const attacking = Object.values(em.renderer.kin.state).filter(s => s.t >= 0).length;
+    return { tracked: Object.keys(em.renderer.kin.state).length, attacking };
+  });
+  check('all 8 Kindred appear on the battlefield and attack', kin.tracked === 8 && kin.attacking >= 6, JSON.stringify(kin));
+  await page.waitForTimeout(250);
+  await page.locator('#arena').screenshot({ path: path.join(outDir, 'kindred.png') });
 
 
   // --- boss fail & success ---
   await page.evaluate(() => {
     const g = window.emberlight.game;
+    // weak hero so the boss can actually win
+    g.st.tapLevel = 2; g.st.kindred = [1, 0, 0, 0, 0, 0, 0, 0]; g.st.hero.tree = {}; g.st.autoTap = false; g.refresh();
     g.st.stage = 9; g.st.enemyIdx = 9; g.st.farming = false; g.spawn(0);
     g.st.enemy.hp = 1; g.damage(5); // kill last mob of stage 9 -> boss stage 10
   });
@@ -234,7 +262,22 @@ async function main() {
   }
   st = await S();
   check('all five RPG slots equipped', Object.values(st.equipped).every(x => x != null), JSON.stringify(st.equipped));
+  await page.waitForTimeout(400);
   check('paper doll shows 5 slots', (await page.locator('.doll .slot.filled').count()) === 5);
+  const looks = await page.evaluate(async () => {
+    const em = window.emberlight, g = em.game;
+    const { lookFromState } = await import('./js/hero-art.js');
+    const snap = () => JSON.stringify(lookFromState(g.st).gear.weapon) + JSON.stringify(lookFromState(g.st).gear.armor);
+    const pic = () => document.querySelector('.doll canvas').toDataURL();
+    const a = snap(), pa = pic();
+    g.addItem({ slot: 'weapon', rarity: 'epic', name: 'Runed Saber', stats: { tap: 0.2 }, stage: 5, family: 'sword', score: 0.2 });
+    g.equip(g.st.inventory[g.st.inventory.length - 1].id);
+    g.addItem({ slot: 'armor', rarity: 'epic', name: 'Runed Hauberk', stats: { dps: 0.2 }, stage: 5, family: 'sword', score: 0.2 });
+    g.equip(g.st.inventory[g.st.inventory.length - 1].id);
+    await new Promise(r => setTimeout(r, 400));
+    return { changed: snap() !== a, picChanged: pic() !== pa, weapon: lookFromState(g.st).gear.weapon };
+  });
+  check('changing gear changes how the hero looks (shape + material)', looks.changed && looks.picChanged && looks.weapon.v === 2, JSON.stringify(looks));
   await page.screenshot({ path: path.join(outDir, 'gear.png') });
 
   // --- save / reload ---

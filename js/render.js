@@ -7,12 +7,14 @@ import { KINDRED } from './data.js';
 import { fmt } from './format.js';
 import { drawHeroBack, lookFromState } from './hero-art.js';
 import { Animator } from './anim.js';
+import { STYLES, layer } from './art-styles.js';
 import { KindredScene } from './kindred-art.js';
 
 export class Renderer {
   constructor(canvas, game) {
     this.c = canvas;
     this.ctx = canvas.getContext('2d');
+    this.mainCtx = this.ctx;
     this.game = game;
     this.w = 0; this.h = 0; this.dpr = 1;
     this.parts = [];     // sparks / fog puffs
@@ -43,6 +45,24 @@ export class Renderer {
     game.on('bossFail', () => { this.shake = 14; });
   }
 
+  // The chosen art style (☰ More → Art style). Storybook (F) by default.
+  get style() { return STYLES.find(s => s.id === this.game.st.artStyle) || STYLES.find(s => s.id === 'F'); }
+
+  // Offscreen layers the art style composes: bg (sky + enemy), chars (hero +
+  // Kindred), fx (hits and spells), glow (bright details for Shadow & Ember).
+  layers() {
+    const style = this.style;
+    const k = style.pixel ? 1 / style.pixel : 1;
+    const lw = Math.max(1, Math.round(this.c.width * k)), lh = Math.max(1, Math.round(this.c.height * k));
+    const L = this.L;
+    if (!L || L.w !== lw || L.h !== lh || L.style !== style.id) {
+      this.L = { w: lw, h: lh, style: style.id, k };
+      for (const n of ['bg', 'chars', 'fx', 'glow']) this.L[n] = layer(lw, lh);
+      this.V = { canvas: this.c, ctx: this.mainCtx, tmp1: layer(lw, lh), tmp2: layer(lw, lh), small: layer(lw, lh) };
+    }
+    return this.L;
+  }
+
   resize() {
     const r = this.c.parentElement.getBoundingClientRect();
     this.dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -57,7 +77,7 @@ export class Renderer {
   get heroPos() { return { x: this.w * 0.5, y: this.h * 0.97 }; }
   get lanternPos() { const p = this.heroPos; return { x: p.x, y: p.y - this.heroH * 0.5 }; }
   get weaponTip() {
-    const o = this.heroOut, d = this.dpr;
+    const o = this.heroOut, d = this.dpr * (this.L ? this.L.k : 1);
     const q = o && (o.orb || o.tip);
     if (q) return { x: q.x / d, y: q.y / d };
     const p = this.heroPos, H = this.heroH; return { x: p.x + H * 0.2, y: p.y - H * 0.95 };
@@ -138,63 +158,89 @@ export class Renderer {
 
   draw(dt) {
     this.t += dt;
-    const { ctx, w, h } = this;
+    const { w, h } = this;
     const st = this.game.st;
     const reg = regionFor(st.stage);
-    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    const style = this.style;
+    const L = this.layers();
+    const scale = this.dpr * L.k;
     const sx = this.shake ? (Math.random() - .5) * this.shake : 0;
     const sy = this.shake ? (Math.random() - .5) * this.shake : 0;
     this.shake = Math.max(0, this.shake - dt * 40);
-    ctx.save();
-    ctx.translate(sx, sy);
+    const use = c => { const x = c.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, c.width, c.height); x.setTransform(scale, 0, 0, scale, 0, 0); this.ctx = x; return x; };
 
-    // sky
+    // --- background layer: sky, stars, ground, lantern light, back fog, enemy ---
+    let ctx = use(L.bg);
     const g = ctx.createLinearGradient(0, 0, 0, h);
     g.addColorStop(0, reg.sky[0]); g.addColorStop(1, reg.sky[1]);
     ctx.fillStyle = g; ctx.fillRect(-20, -20, w + 40, h + 40);
-
-    // stars
     ctx.fillStyle = '#ffffff';
     for (let i = 0; i < 26; i++) {
       ctx.globalAlpha = 0.25 + 0.25 * Math.sin(this.t * 1.5 + i);
       ctx.fillRect((i * 137) % w, (i * 71) % (h * 0.45), 1.5, 1.5);
     }
     ctx.globalAlpha = 1;
-
-    // ground
     ctx.fillStyle = '#0006';
     ctx.beginPath(); ctx.ellipse(w / 2, h * 0.98, w * 0.8, h * 0.2, 0, 0, Math.PI * 2); ctx.fill();
-
-    // lantern light pool
     const lp = this.lanternPos;
     const flick = 1 + Math.sin(this.t * 9) * 0.04 + Math.sin(this.t * 23) * 0.02;
     const lg = ctx.createRadialGradient(lp.x, lp.y, 4, lp.x, lp.y, 190 * flick);
     lg.addColorStop(0, '#ffcf7a88'); lg.addColorStop(1, '#ffcf7a00');
     ctx.fillStyle = lg; ctx.fillRect(0, 0, w, h);
-
     this.drawFog(dt, reg, 0.5);
-    const kin = this.kindredInfo(st);
-    this.kin.update(dt, kin);
-    this.kin.draw(ctx, kin, 0);           // sky: Star Whale behind everything
     this.drawEnemy(dt, reg);
-    this.kin.draw(ctx, kin, 1);           // back row
-    this.kin.draw(ctx, kin, 2);           // mid row
-    if (st.hero.cls) this.drawHeroAnimated(dt, st);
-    this.kin.draw(ctx, kin, 3);           // front row and their projectiles
+
+    // --- character layer: Kindred and the hero ---
+    ctx = use(L.chars);
+    const kin = this.kindredInfo(st);
+    if (style.chibi) kin.heroH *= 1.15;
+    this.kin.update(dt, kin);
+    this.kin.draw(ctx, kin, 0);
+    this.kin.draw(ctx, kin, 1);
+    this.kin.draw(ctx, kin, 2);
+    let look = null;
+    if (st.hero.cls) look = this.drawHeroAnimated(dt, st);
+    this.kin.draw(ctx, kin, 3);
+
+    // --- effects layer ---
+    ctx = use(L.fx);
+    if (look) this.drawTrail(dt, look);
     this.drawOrbs(dt);
     this.drawSlashes(dt);
     this.drawBolts(dt);
     this.drawParts(dt);
-    this.drawFog(dt, reg, 0.25, true);
     this.drawTexts(dt);
 
-    // hit flash
+    // --- bright details for Shadow & Ember ---
+    if (style.shadow) { ctx = use(L.glow); this.drawGlowDetails(); }
+
+    // --- compose with the art style, then front fog and hit flash on top ---
+    const main = this.mainCtx;
+    this.ctx = main;
+    main.setTransform(1, 0, 0, 1, sx * this.dpr, sy * this.dpr);
+    main.clearRect(-40, -40, this.c.width + 80, this.c.height + 80);
+    style.compose(this.V, L, scale);
+    main.setTransform(this.dpr, 0, 0, this.dpr, sx, sy);
+    this.drawFog(dt, reg, 0.25, true);
     if (this.flash > 0) {
-      ctx.fillStyle = `rgba(255,190,110,${this.flash * 0.12})`;
-      ctx.fillRect(-20, -20, w + 40, h + 40);
+      main.fillStyle = `rgba(255,190,110,${this.flash * 0.12})`;
+      main.fillRect(-20, -20, w + 40, h + 40);
       this.flash = Math.max(0, this.flash - dt * 4);
     }
-    ctx.restore();
+    main.setTransform(1, 0, 0, 1, 0, 0);
+  }
+
+  // Shadow & Ember keeps the weapon edge and belt lantern bright.
+  drawGlowDetails() {
+    const { ctx } = this, o = this.heroOut, d = this.dpr * (this.L ? this.L.k : 1);
+    if (o && o.grip && o.tip) {
+      ctx.save(); ctx.strokeStyle = '#ffd9a0'; ctx.lineWidth = 2.5; ctx.shadowColor = '#ffb35c'; ctx.shadowBlur = 12;
+      ctx.beginPath(); ctx.moveTo(o.grip.x / d, o.grip.y / d); ctx.lineTo(o.tip.x / d, o.tip.y / d); ctx.stroke(); ctx.restore();
+    }
+    const p = this.heroPos, H = this.heroH, lx = p.x - H * 0.06, ly = p.y - H * 0.42;
+    const g = ctx.createRadialGradient(lx, ly, 0, lx, ly, H * 0.1);
+    g.addColorStop(0, 'rgba(255,214,140,0.95)'); g.addColorStop(1, 'rgba(255,160,80,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(lx, ly, H * 0.1, 0, Math.PI * 2); ctx.fill();
   }
 
   heroXform(pose) {
@@ -208,6 +254,7 @@ export class Renderer {
   drawHeroAnimated(dt, st) {
     const { ctx } = this;
     const look = lookFromState(st);
+    if (this.style.chibi) look.prop = { head: 1.6, leg: 0.62, arm: 0.85 };
     this.anim.setFamily(look.family);
     const pose = this.anim.update(dt);
     // afterimages for dashes
@@ -248,10 +295,10 @@ export class Renderer {
     // blade trail ribbon: last tip/grip positions while swinging
     const tip = this.anim.offHand ? out.tip2 : out.tip;
     if (this.anim.inTrail() && tip && out.grip) {
-      const d = this.dpr;
+      const d = this.dpr * (this.L ? this.L.k : 1);
       this.trail.push({ tx: tip.x / d, ty: tip.y / d, gx: (this.anim.offHand ? tip.x : out.grip.x) / d, gy: (this.anim.offHand ? tip.y : out.grip.y) / d, age: 0 });
     }
-    this.drawTrail(dt, look);
+    return look;
   }
 
   // Blade trail: a thin crescent hugging the outer part of the blade, smoothed

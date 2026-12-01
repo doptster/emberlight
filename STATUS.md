@@ -2,7 +2,12 @@
 
 _Last updated by Claude while you were away._
 
-## ✅ New: Developer mode
+## ✅ New: Storybook art style (your pick from the Art Lab)
+- The game now uses **F · Storybook** by default: warm paper grain, soft brown ink outlines and watercolor tones on the battlefield (hero, Kindred, enemies and effects) and on every portrait (Hero tab, gear doll, class picker).
+- **☰ More → Art style** switches between all six Lab styles at any time (Flat Ember, Bold Cartoon, Chibi, Pixel 16-bit, Shadow & Ember, Storybook). It changes looks only, never gameplay, and it's saved with your game.
+- Art Lab: https://claude.ai/artifact/BMYo2Ftqf4AbdggZJMZ66H
+
+## ✅ Developer mode
 - **Turn on:** add `#dev` to the URL, or tap the 🏮 Emberlight title 5 times.
 - **What you get:** a 🛠 button opens a panel with one-click switching between all 9 classes (base and advanced, no stage requirement, fresh skill tree), Reset skills, +10 skill points, Max all skills, + Gold, jump to stage 50 or 100, Kindred Lv 50, and an Epic gear set.
 - **Turn off:** Exit dev mode, or `#nodev`.

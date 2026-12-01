@@ -86,7 +86,7 @@ export function lookFromState(st) {
     const it = id != null ? st.inventory.find(x => x.id === id) : null;
     gear[slot] = itemLook(it, fam);
   }
-  return { family: fam, adv: st.hero.adv, gear };
+  return { family: fam, adv: st.hero.adv, gear, prop: st.artStyle === 'C' ? { head: 1.6, leg: 0.62, arm: 0.85 } : null };
 }
 
 const bestRarity = g => Object.values(g).filter(Boolean).map(x => RARITIES.findIndex(r => r.id === x.r)).reduce((a, b) => Math.max(a, b), -1);

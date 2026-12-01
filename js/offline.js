@@ -4,7 +4,7 @@
 //   farm: loop the current (last cleared) stage for steady gold.
 import { ENEMIES_PER_STAGE, RESPAWN_DELAY } from './data.js';
 import { enemyHp, bossHp, goldFor, isBossStage, computeStats } from './game.js';
-import { makeItem } from './loot.js';
+import { makeItem, familyOf } from './loot.js';
 
 const MAX_LOOT = 6;
 const KILLS_PER_LOOT_ROLL = 60;
@@ -43,13 +43,13 @@ export function applyOffline(game, seconds) {
       summary.kills += ENEMIES_PER_STAGE;
       summary.gold += goldFor(stage, false) * ENEMIES_PER_STAGE * goldMult;
       if (isBossStage(next)) {
-        const tKill = bossHp(next) / dps;
+        const tKill = bossHp(next) / (dps * stats.bossDmgMult);
         if (tKill > stats.bossTime) { summary.wall = next; break; }
         if (tKill + RESPAWN_DELAY > remaining) break;
         remaining -= tKill + RESPAWN_DELAY;
         summary.kills += 1;
         summary.gold += goldFor(next, true) * goldMult;
-        summary.items.push(makeItem(next, game.rng, true));
+        summary.items.push(makeItem(next, game.rng, true, familyOf(st)));
         stage = next + 1;
       } else {
         stage = next;
@@ -70,7 +70,7 @@ export function applyOffline(game, seconds) {
   // Loot rolls for regular kills (bosses already added theirs).
   const rolls = Math.floor(summary.kills / KILLS_PER_LOOT_ROLL);
   for (let i = 0; i < rolls && summary.items.length < MAX_LOOT; i++) {
-    if (game.rng() < 0.5 * stats.dropMult) summary.items.push(makeItem(stage, game.rng, false));
+    if (game.rng() < 0.5 * stats.dropMult) summary.items.push(makeItem(stage, game.rng, false, familyOf(st)));
   }
   summary.items = summary.items.slice(0, MAX_LOOT);
 

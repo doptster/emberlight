@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#120c14">
-  <meta name="description" content="Emberlight: an idle tap RPG. You are the last Lantern, burning back the Hush.">
+  <meta name="description" content="Emberlight: an idle tap RPG. Choose Swordsman, Mage or Thief and burn back the Hush.">
   <title>Emberlight</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏮</text></svg>">
   <link rel="stylesheet" href="style.css">
@@ -33,7 +33,8 @@
           <div class="bar hp"><div class="fill" id="hp-fill"></div><span id="hp-text">0</span></div>
           <div class="bar timer" id="timer-bar" hidden><div class="fill" id="timer-fill"></div><span id="timer-text">30s</span></div>
         </div>
-        <div class="tap-hint" id="tap-hint">Tap to flare!</div>
+        <div class="class-meter" id="class-meter" hidden></div>
+        <div class="tap-hint" id="tap-hint">Tap to attack!</div>
       </div>
 
       <div class="dpsline">
@@ -54,11 +55,13 @@
 
     <section class="panel" aria-label="Menu">
       <nav class="tabs" role="tablist">
-        <button type="button" role="tab" data-tab="upgrades" class="active">🏮 Kindred</button>
+        <button type="button" role="tab" data-tab="hero">🧝 Hero <span class="badge" id="hero-badge" hidden></span></button>
+        <button type="button" role="tab" data-tab="upgrades" class="active">🔥 Level</button>
         <button type="button" role="tab" data-tab="gear">🎒 Gear <span class="badge" id="gear-badge" hidden></span></button>
         <button type="button" role="tab" data-tab="relics">🌅 Dawn</button>
         <button type="button" role="tab" data-tab="more">☰ More</button>
       </nav>
+      <div class="tab-body" id="tab-hero" hidden></div>
       <div class="tab-body" id="tab-upgrades"></div>
       <div class="tab-body" id="tab-gear" hidden></div>
       <div class="tab-body" id="tab-relics" hidden></div>

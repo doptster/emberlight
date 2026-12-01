@@ -10,6 +10,8 @@ import {
   relicLevel, shardsForDawn, skillActive, milestoneMult,
 } from './game.js';
 import { formatStat, equippedItems } from './loot.js';
+import { CLASSES, ADVANCED, ADVANCE_STAGE, AUTO_TAP_RATE, classDef, advDef, treeNodes } from './classes.js';
+import { drawHero, lookFromState } from './hero-art.js';
 import { fmt, fmtTime, pct } from './format.js';
 
 const $ = id => document.getElementById(id);
@@ -42,6 +44,7 @@ export class UI {
     this.seenItems = new Set(game.st.inventory.map(i => i.id));
 
     this.buildSkills();
+    this.buildHero();
     this.buildUpgrades();
     this.buildRelics();
     this.buildMore();
@@ -60,10 +63,15 @@ export class UI {
       const unlocked = SKILLS.find(sk => sk.unlock === s);
       if (unlocked && s >= game.st.maxStage) this.toast(`${unlocked.icon} New skill: <b>${unlocked.name}</b>`);
       if (s === DAWN_UNLOCK_STAGE) this.toast('🌅 <b>Dawn</b> is unlocked! See the Dawn tab.');
+      if (s === ADVANCE_STAGE && game.canAdvance()) this.toast('⭐ <b>Class advancement</b> unlocked! Open the Hero tab.', 4500);
     });
     game.on('kill', d => { if (d.boss) this.toast(`👑 Defeated <b>${d.name}</b>!`); });
     game.on('dawn', n => { this.toast(`🌅 Dawn breaks. +${fmt(n)} 🌟 Starshards`); this.gearDirty = true; });
     game.on('autoSalvage', () => { this.gearDirty = true; });
+    game.on('class', () => { this.heroDirty = true; this.gearDirty = true; });
+    game.on('advance', id => { this.heroDirty = true; this.toast(`⭐ You are now a <b>${ADVANCED[id].name}</b>!`, 3500); });
+    game.on('tree', () => { this.heroDirty = true; });
+    this.heroDirty = true;
 
     const panel = document.querySelector('.panel');
     panel.addEventListener('pointerdown', () => { this.pressing = true; });
@@ -91,7 +99,8 @@ export class UI {
   showTab(tab) {
     this.tab = tab;
     document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
-    for (const t of ['upgrades', 'gear', 'relics', 'more']) $(`tab-${t}`).hidden = t !== tab;
+    for (const t of ['hero', 'upgrades', 'gear', 'relics', 'more']) $(`tab-${t}`).hidden = t !== tab;
+    if (tab === 'hero') this.heroDirty = true;
     if (tab === 'gear') {
       this.gearDirty = true;
       for (const it of this.game.st.inventory) this.seenItems.add(it.id);
@@ -113,12 +122,17 @@ export class UI {
       wrap.appendChild(b);
       return { s, b, cd: b.querySelector('.cd'), cdt: b.querySelector('.cdt') };
     });
+    const auto = h('button', { type: 'button', class: 'skill auto', title: `Auto-tap: attack ${AUTO_TAP_RATE} times per second (key A)`, 'aria-pressed': 'false' },
+      `<span class="ic">🤖</span><span class="nm">Auto</span>`);
+    auto.addEventListener('click', () => this.game.setAutoTap(!this.game.st.autoTap));
+    wrap.appendChild(auto);
+    this.autoBtn = auto;
   }
 
   // ---------- upgrades tab ----------
   buildUpgrades() {
     const root = $('tab-upgrades');
-    const head = h('div', { class: 'row-head' }, '<h3>Lantern & Kindred</h3>');
+    const head = h('div', { class: 'row-head' }, '<h3>Hero & Kindred</h3>');
     const mult = h('div', { class: 'mult' });
     for (const m of [1, 10, 25, 'max']) {
       const b = h('button', { type: 'button', 'data-m': m }, m === 'max' ? 'Max' : `×${m}`);
@@ -138,7 +152,8 @@ export class UI {
       root.appendChild(card);
       return { card, btn, lv: card.querySelector('.lv'), sub: card.querySelector('.sub'), bar: card.querySelector('.mbar div'), name: card.querySelector('.n') };
     };
-    this.tapRow = mkRow('🏮', 'The Lantern', () => this.game.buyTap(this.buyMult));
+    this.tapRow = mkRow('🧝', 'Your Hero', () => this.game.buyTap(this.buyMult));
+    this.tapRow.ic = this.tapRow.card.querySelector('.ic');
     this.kRows = KINDRED.map((k, i) => mkRow(k.icon, k.name, () => this.game.buyKindred(i, this.buyMult)));
   }
 
@@ -156,8 +171,12 @@ export class UI {
     {
       const r = this.tapRow, lv = st.tapLevel;
       const p = this.plan(TAP_COST_BASE, TAP_COST_GROWTH, lv - 1);
+      const c = classDef(st.hero.cls), a = advDef(st.hero.adv);
+      r.ic.textContent = (a || c || { icon: '🧝' }).icon;
+      r.name.textContent = (a || c) ? `${(a || c).name}` : 'Your Hero';
       r.lv.textContent = `Lv ${lv}`;
-      r.sub.textContent = `${fmt(stats.tap)} per tap · next boost ×2 at Lv ${nextMilestone(lv)}`;
+      const toSp = 10 - (lv % 10);
+      r.sub.textContent = `${fmt(stats.tap)} per tap · skill point in ${toSp} Lv · ×2 at Lv ${nextMilestone(lv)}`;
       r.btn.innerHTML = `<span>+${p.n} Lv</span><span class="c">🪙 ${fmt(p.cost)}</span>`;
       r.btn.disabled = p.cost > st.gold;
       const nm = nextMilestone(lv);
@@ -203,23 +222,30 @@ export class UI {
     root.innerHTML = '';
 
     root.appendChild(h('div', { class: 'row-head' }, `<h3>Equipped</h3><span class="help">${st.inventory.length} / 20 items</span>`));
-    const slots = h('div', { class: 'slots' });
+    const doll = h('div', { class: 'doll' });
+    const portrait = h('div', { class: 'portrait' });
+    const pc = h('canvas');
+    portrait.appendChild(pc);
+    doll.appendChild(portrait);
     for (const s of SLOTS) {
       const id = st.equipped[s.id];
       const it = id != null ? st.inventory.find(x => x.id === id) : null;
       const el = h('div', { class: 'slot' + (it ? ' filled' : '') });
+      el.style.gridArea = s.id;
       if (it) {
         const r = rarity(it.rarity);
+        el.style.borderColor = r.color;
         el.innerHTML = `<div class="sl">${s.icon} ${s.name}</div><div class="in" style="color:${r.color}">${it.name}</div><div class="item-stats">${Object.entries(it.stats).map(([k, v]) => `<div>${formatStat(k, v)}</div>`).join('')}</div>`;
         el.title = 'Tap to unequip';
         el.style.cursor = 'pointer';
         el.addEventListener('click', () => this.game.unequip(s.id));
       } else {
-        el.innerHTML = `<div class="sl">${s.icon} ${s.name}</div><div class="help">Empty. Enemies sometimes drop gear, and bosses always do.</div>`;
+        el.innerHTML = `<div class="sl">${s.icon} ${s.name}</div><div class="help">Empty</div>`;
       }
-      slots.appendChild(el);
+      doll.appendChild(el);
     }
-    root.appendChild(slots);
+    root.appendChild(doll);
+    requestAnimationFrame(() => this.paintHero(pc, 0.86));
 
     const others = st.inventory.filter(it => !eqIds.has(it.id)).sort((a, b) => b.score - a.score);
     const head = h('div', { class: 'row-head' }, `<h3>Bag</h3>`);
@@ -240,7 +266,7 @@ export class UI {
       const cur = curId != null ? st.inventory.find(x => x.id === curId) : null;
       const better = !cur || it.score > cur.score;
       const card = h('div', { class: 'card' });
-      card.innerHTML = `<div class="ic">${slotDef(it.slot).icon}</div><div class="mid"><div class="nm"><span style="color:${r.color}">${it.name}</span>${better ? '<span class="up">▲</span>' : ''}${!this.seenItems.has(it.id) ? '<span class="badge">new</span>' : ''}</div><div class="item-stats">${Object.entries(it.stats).map(([k, v]) => `<div>${formatStat(k, v)}</div>`).join('')}</div></div>`;
+      card.innerHTML = `<div class="ic" style="box-shadow: inset 0 0 0 2px ${r.color}">${slotDef(it.slot).icon}</div><div class="mid"><div class="nm"><span style="color:${r.color}">${it.name}</span>${better ? '<span class="up">▲</span>' : ''}${!this.seenItems.has(it.id) ? '<span class="badge">new</span>' : ''}</div><div class="item-stats">${Object.entries(it.stats).map(([k, v]) => `<div>${formatStat(k, v)}</div>`).join('')}</div></div>`;
       const acts = h('div', { class: 'gear-actions' });
       const eq = h('button', { type: 'button', class: 'btn small' }, 'Equip');
       eq.addEventListener('click', () => this.game.equip(it.id));
@@ -282,7 +308,7 @@ export class UI {
     const gain = shardsForDawn(st);
     $('dawn-gain').textContent = `+${fmt(gain)} 🌟`;
     $('dawn-desc').innerHTML = this.game.canDawn()
-      ? `Reset stage, gold, Lantern and Kindred levels to gain <b>${fmt(gain)}</b> Starshards. You keep gear, relics and Starshards. Each Dawn also grants +5% Kindred damage (${st.dawns} so far). Reaching higher stages before a Dawn gives more shards.`
+      ? `Reset stage, gold, hero level, skill tree and Kindred levels to gain <b>${fmt(gain)}</b> Starshards. You keep gear, relics and Starshards. Each Dawn also grants +5% Kindred damage (${st.dawns} so far). Reaching higher stages before a Dawn gives more shards.`
       : `Reach stage <b>${DAWN_UNLOCK_STAGE}</b> to unlock Dawn (best this run: ${st.maxStage}). Dawn resets your run in exchange for Starshards, which buy permanent Relics.`;
     this.dawnBtn.disabled = !this.game.canDawn();
     for (const row of this.relicRows) {
@@ -297,10 +323,11 @@ export class UI {
 
   confirmDawn() {
     const gain = shardsForDawn(this.game.st);
-    this.confirm('Let the Dawn break?', `You will gain <b>${fmt(gain)} 🌟 Starshards</b>.<br>Your stage, gold, Lantern level and Kindred reset. Gear, relics and Starshards are kept.`, () => {
+    this.confirm('Let the Dawn break?', `You will gain <b>${fmt(gain)} 🌟 Starshards</b>.<br>Your stage, gold, hero level, skill points and Kindred reset. Gear, relics, Starshards and your class advancement are kept, and you may choose a new class.`, () => {
       this.game.dawn();
       this.hooks.save();
       this.update(true);
+      this.showClassPicker(true);
     }, 'Dawn');
   }
 
@@ -319,10 +346,10 @@ export class UI {
       </div>
       <div class="help">
         <h4>How to play</h4>
-        <p>Tap the fog creature (or press <b>Space</b>) to flare it with your Lantern. Spend gold to level the Lantern (tap damage) and to rescue and level Kindred, who burn enemies every second, even while you're away.</p>
+        <p>Tap the fog creature (or press <b>Space</b>) to attack with your hero, or switch on <b>🤖 Auto</b> (key <b>A</b>) to attack 5 times a second. Spend gold to level your hero (tap damage, and a skill point every 10 levels) and to rescue and level Kindred, who burn enemies every second, even while you're away.</p>
         <p>Every ${ENEMIES_PER_STAGE} kills you move to the next stage. Every 5th stage is a <b>boss</b> you must beat before the timer runs out. If you fail, you farm the stage before it until you press <b>Fight boss</b>.</p>
-        <p>Skills (keys <b>1–4</b>) unlock as you go deeper. Gear drops from enemies; equip the best piece for each slot (▲ means it's an upgrade).</p>
-        <p>From stage ${DAWN_UNLOCK_STAGE}, you can let the <b>Dawn</b> break: you restart, but earn Starshards for permanent Relics, and every run goes further.</p>
+        <p>Your class (Swordsman, Mage or Thief) has its own mechanic and skill tree in the <b>Hero</b> tab, and advances at stage ${ADVANCE_STAGE} into one of two advanced classes. Skills (keys <b>1–4</b>) unlock as you go deeper. Gear drops from enemies and shows on your hero; equip the best piece for each slot (▲ means it's an upgrade).</p>
+        <p>From stage ${DAWN_UNLOCK_STAGE}, you can let the <b>Dawn</b> break: you restart, but earn Starshards for permanent Relics, and every run goes further. Each Dawn also lets you pick a new class for free.</p>
         <h4>While you're away</h4>
         <p><b>🔥 Push</b>: your Kindred keep clearing new stages and bosses as far as their damage alone allows, then farm at the wall. <b>🌾 Farm</b>: they loop your current stage for safe, steady gold. Offline runs at ${pct(0.6)} efficiency for up to 12h, and Relics improve both.</p>
       </div>`;
@@ -376,6 +403,12 @@ export class UI {
         $('timer-bar').classList.toggle('low', e.timer < 8);
       }
     }
+    this.updateMeter();
+    if (this.autoBtn) {
+      this.autoBtn.classList.toggle('on', !!st.autoTap);
+      this.autoBtn.setAttribute('aria-pressed', String(!!st.autoTap));
+      this.autoBtn.querySelector('.nm').textContent = st.autoTap ? 'Auto ON' : 'Auto';
+    }
     for (const el of this.skillEls) {
       const sk = st.skills[el.s.id];
       const locked = st.maxStage < el.s.unlock;
@@ -421,12 +454,165 @@ export class UI {
     const unseen = st.inventory.filter(i => !this.seenItems.has(i.id)).length;
     $('gear-badge').hidden = unseen === 0;
     $('gear-badge').textContent = unseen;
-    $('tap-hint').hidden = st.stats.taps > 15;
+    $('tap-hint').hidden = st.stats.taps > 15 || st.autoTap || !st.hero.cls;
 
+    const sp = st.hero.cls ? this.game.skillPoints() : 0;
+    const heroAlert = sp > 0 || this.game.canAdvance();
+    $('hero-badge').hidden = !heroAlert;
+    $('hero-badge').textContent = this.game.canAdvance() ? '!' : sp;
+    if (this.tab === 'hero') {
+      if (this.heroDirty && (!this.pressing || force)) this.renderHero();
+      else this.updateHeroButtons();
+    }
     if (this.tab === 'upgrades') this.updateUpgrades();
     if (this.tab === 'gear' && this.gearDirty && (!this.pressing || force)) this.renderGear();
     if (this.tab === 'relics') this.updateRelics();
     if (this.tab === 'more') this.updateMore();
+  }
+
+  // ---------- hero tab ----------
+  paintHero(canvas, scale = 0.9) {
+    const r = canvas.getBoundingClientRect();
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    canvas.width = Math.max(1, r.width * dpr); canvas.height = Math.max(1, r.height * dpr);
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, r.width, r.height);
+    if (!this.game.st.hero.cls) return;
+    drawHero(ctx, r.width / 2, r.height * 0.95, Math.min(r.height * scale, r.width * 1.5), lookFromState(this.game.st), 0, 0);
+  }
+
+  buildHero() { /* rendered on demand in renderHero */ }
+
+  renderHero() {
+    const root = $('tab-hero');
+    const st = this.game.st, hero = st.hero;
+    root.innerHTML = '';
+    this.heroDirty = false;
+    const c = classDef(hero.cls);
+    if (!c) {
+      const b = h('button', { type: 'button', class: 'btn' }, 'Choose your class');
+      b.addEventListener('click', () => this.showClassPicker());
+      root.append(h('p', { class: 'help' }, 'You have not chosen a class yet.'), b);
+      return;
+    }
+    const a = advDef(hero.adv);
+    const card = h('div', { class: 'hero-card' });
+    const cv = h('canvas');
+    const info = h('div');
+    const chips = [...c.passiveText, ...(a ? a.passiveText : [])].map(t => `<span class="chip">${t}</span>`).join('');
+    info.innerHTML = `<h3>${(a || c).icon} ${a ? a.name : c.name}${a ? ` <span class="help">(${c.name})</span>` : ''}</h3>
+      <div class="mech">${c.mechanic}</div>${a ? `<div class="mech"><b>${a.name}:</b> ${a.mechanic}</div>` : ''}
+      <div class="chips">${chips}</div>`;
+    card.append(cv, info);
+    root.appendChild(card);
+    requestAnimationFrame(() => this.paintHero(cv, 0.85));
+
+    if (!a) {
+      const box = h('div', { class: 'adv-box' });
+      const ready = this.game.canAdvance();
+      box.innerHTML = `<div class="row-head"><h3>⭐ Class advancement</h3><span class="help">${ready ? 'Ready!' : `Reach stage ${ADVANCE_STAGE} (best: ${st.maxStage})`}</span></div>
+        <p>Become ${c.advanced.map(id => `<b>${ADVANCED[id].icon} ${ADVANCED[id].name}</b>`).join(' or ')}. Advancing adds a new mechanic, ${3} bonus skill points and a new branch of the tree.</p>`;
+      const b = h('button', { type: 'button', class: 'btn' }, 'Choose advancement');
+      b.disabled = !ready;
+      b.addEventListener('click', () => this.showAdvancePicker());
+      box.appendChild(b);
+      root.appendChild(box);
+    }
+
+    const head = h('div', { class: 'row-head' }, `<h3>Skill tree</h3><span class="help"><b id="sp-left">0</b> points · 1 per 10 hero levels</span>`);
+    const resp = h('button', { type: 'button', class: 'btn small ghost' }, 'Reset points');
+    resp.addEventListener('click', () => this.confirm('Reset skill points?', 'All points return so you can spend them again. Free.', () => this.game.respec()));
+    head.appendChild(resp);
+    root.appendChild(head);
+    this.nodeRows = [];
+    let tier = null;
+    for (const n of treeNodes(hero)) {
+      if (n.tier !== tier) {
+        tier = n.tier;
+        root.appendChild(h('div', { class: 'tree-tier' }, tier === 'base' ? `${c.icon} ${c.name}` : `${a.icon} ${a.name}`));
+      }
+      const row = h('div', { class: 'card node' });
+      row.innerHTML = `<div class="mid"><div class="nm"><span>${n.name}</span><span class="lv"></span></div><div class="sub">${n.text} per rank</div><div class="pips">${'<i></i>'.repeat(n.max)}</div></div>`;
+      const b = h('button', { type: 'button', class: 'btn small' }, '+1');
+      b.addEventListener('click', () => this.game.buyNode(n.id));
+      row.appendChild(b);
+      root.appendChild(row);
+      this.nodeRows.push({ n, b, lv: row.querySelector('.lv'), pips: [...row.querySelectorAll('.pips i')] });
+    }
+    this.updateHeroButtons();
+  }
+
+  updateHeroButtons() {
+    if (!this.nodeRows || !$('sp-left')) return;
+    const hero = this.game.st.hero, sp = this.game.skillPoints();
+    $('sp-left').textContent = sp;
+    for (const r of this.nodeRows) {
+      const rank = hero.tree[r.n.id] || 0;
+      r.lv.textContent = `${rank} / ${r.n.max}`;
+      r.pips.forEach((p, i) => p.classList.toggle('on', i < rank));
+      r.b.disabled = sp <= 0 || rank >= r.n.max;
+      r.b.textContent = rank >= r.n.max ? 'MAX' : '+1';
+    }
+  }
+
+  updateMeter() {
+    const st = this.game.st, m = this.game.stats.mods, el = $('class-meter');
+    if (!st.hero.cls || !m) { el.hidden = true; return; }
+    const c = st.combat;
+    let html = '', cls = '';
+    if (m.manaGain > 0) html = `🔮 Mana <b>${Math.floor(c.mana)}</b>/100<div class="mtr"><div style="width:${Math.min(100, c.mana)}%"></div></div>`;
+    else if (m.comboMax > 0) { html = `⚔️ Combo <b>×${c.combo}</b> <span class="help">+${c.combo * 2}%</span>`; cls = 'combo'; }
+    else if (m.pickpocket > 0) html = `🗡️ Crit <b>${pct(this.game.stats.critChance)}</b> · Pickpocket`;
+    if (m.venomMax > 0) { html += `<div>🧪 Venom <b>${c.venom}</b>/${m.venomMax}</div>`; cls = 'venom'; }
+    if (m.iaidoEvery > 0) html += `<div>🏯 Iaido in <b>${m.iaidoEvery - (c.tapCount % m.iaidoEvery)}</b></div>`;
+    if (m.ambush > 0) html += `<div>🥷 Ambush ${st.enemy && !st.enemy.ambushed ? '<b>ready</b>' : 'used'}</div>`;
+    if (el.dataset.h !== html) { el.innerHTML = html; el.dataset.h = html; }
+    el.className = 'class-meter ' + cls;
+    el.hidden = !html;
+  }
+
+  classCard(def, family, adv, onPick) {
+    const b = h('button', { type: 'button', class: 'class-card' });
+    const cv = h('canvas');
+    b.appendChild(cv);
+    b.insertAdjacentHTML('beforeend', `<div class="cn">${def.icon} ${def.name}</div><div class="cb">${def.blurb}</div><ul>${def.passiveText.map(t => `<li>${t}</li>`).join('')}</ul><div class="cb">${def.mechanic}</div>`);
+    b.addEventListener('click', onPick);
+    requestAnimationFrame(() => {
+      const r = cv.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
+      cv.width = r.width * dpr; cv.height = r.height * dpr;
+      const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      drawHero(ctx, r.width / 2, r.height * 0.95, r.height * 0.85, { family, adv, gear: adv ? { weapon: 'rare', helmet: 'rare', armor: 'rare', boots: 'rare' } : {} }, 0, 0);
+    });
+    return b;
+  }
+
+  showClassPicker(afterDawn = false) {
+    const cur = this.game.st.hero.cls;
+    this.modal(`<h2>${afterDawn ? '🌅 A new dawn. Choose your path' : '⚔️ Choose your hero'}</h2>
+      <p>${afterDawn ? 'You may keep your class or pick another. Switching class resets your advancement.' : 'Each class fights differently and has its own skill tree. At stage ' + ADVANCE_STAGE + ' you choose an advanced class.'}</p>
+      <div class="class-grid" id="class-grid"></div>`, afterDawn && cur ? [{ label: `Keep ${CLASSES[cur].name}`, cls: 'btn ghost', fn: () => { this.game.chooseClass(cur); } }] : []);
+    document.querySelector('.modal').classList.add('wide');
+    const grid = $('class-grid');
+    const fam = { sword: 'sword', mage: 'staff', thief: 'dagger' };
+    for (const c of Object.values(CLASSES)) {
+      grid.appendChild(this.classCard(c, fam[c.id], null, () => {
+        this.game.chooseClass(c.id); this.closeModal(); this.hooks.save();
+        this.toast(`${c.icon} You are a <b>${c.name}</b>. ${c.mechanic.split(':')[0]} is your power.`, 3500);
+        this.update(true);
+      }));
+    }
+  }
+
+  showAdvancePicker() {
+    const c = classDef(this.game.st.hero.cls);
+    this.modal(`<h2>⭐ Choose your advancement</h2><p>This choice lasts until you switch class at a Dawn.</p><div class="class-grid" id="class-grid"></div>`, [{ label: 'Not yet', cls: 'btn ghost' }]);
+    document.querySelector('.modal').classList.add('wide');
+    const grid = $('class-grid');
+    for (const id of c.advanced) {
+      const a = ADVANCED[id];
+      grid.appendChild(this.classCard(a, c.family, id, () => { this.game.advanceClass(id); this.closeModal(); this.hooks.save(); this.update(true); }));
+    }
   }
 
   // ---------- toasts & modals ----------
@@ -439,6 +625,7 @@ export class UI {
   }
 
   modal(html, actions = [{ label: 'OK', cls: 'btn' }]) {
+    document.querySelector('.modal').classList.remove('wide');
     $('modal-body').innerHTML = html;
     const act = $('modal-actions');
     act.innerHTML = '';
@@ -447,6 +634,7 @@ export class UI {
       b.addEventListener('click', () => { const keep = a.fn && a.fn() === false; if (!keep) this.closeModal(); });
       act.appendChild(b);
     }
+    act.hidden = actions.length === 0;
     $('modal').hidden = false;
     const last = act.lastElementChild; if (last) last.focus();
   }

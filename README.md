@@ -2,17 +2,27 @@
 
 An original tap-to-attack idle RPG that runs in the browser.
 
-The world has gone quiet under the **Hush**, a living fog that swallows every light. You are the last **Lantern**. Tap the fog creatures to flare them away, rescue the **Kindred** fire spirits, and keep the night at bay, even while you sleep.
+The world has gone quiet under the **Hush**, a living fog that swallows every light. You are one of the last **Lightbearers**: a Swordsman, Mage or Thief carrying a lantern ember into the dark. Strike down the fog creatures, rescue the **Kindred** fire spirits, and keep the night at bay, even while you sleep.
 
 **▶ Play:** https://doptster.github.io/emberlight/
 
 ## Features
-- **Tap combat:** tap or click the enemy (or press Space) to attack, with crits, floating numbers and particles.
+- **Tap combat:** tap or click the enemy (or press Space) to attack, with crits, floating numbers and particles. **🤖 Auto** (key A) attacks 5 times a second for you.
+- **Classes:** pick a class, each with its own mechanic and skill tree:
+
+  | Class | Mechanic | Advances at stage 50 to |
+  |---|---|---|
+  | ⚔️ Swordsman | Combo: fast taps stack up to +50% damage | 🏯 Samurai (Iaido: every 8th tap is a double crit) or 🛡️ Crusader (+40% boss damage, longer boss timer) |
+  | 🔮 Mage | Mana: every 10 taps fire an Arcane Bolt; stronger Kindred | 🧙 Wizard (Kindred ×1.35, bigger bolts) or 🧪 Witch (stacking Venom damage over time) |
+  | 🗡️ Thief | High crit; crits pickpocket gold | 🥷 Assassin (Ambush: first hit on each enemy ×5) or 🎭 Trickster (+50% gold and gear drops) |
+
+  You earn one skill point per 10 hero levels, and each Dawn lets you switch class for free.
+- **Visible gear:** Weapon, Helmet, Armor, Boots and Ring. Everything you equip is drawn on your hero, colored by rarity.
 - **Kindred:** 8 fire spirits (Moth Scout → Star Whale) that deal damage every second. Milestone levels multiply their damage.
 - **Stages and regions:** 10 enemies per stage, across six regions that shift color from Ashen Meadow to The Hush Heart.
 - **Boss timer:** every 5th stage is a named Hush boss to beat within 30s. If you fail, you farm the stage before it until you're ready.
 - **Active skills (keys 1–4):** Flare Burst, Ember Rain (gold ×3), Kindle (auto-tap) and Hearthsong (Kindred damage ×2).
-- **Gear:** four slots (Wick, Glass, Chain, Charm) and four rarities, with random stats. Salvage what you don't need.
+- **Gear:** four rarities. Each slot has a main stat (weapon: tap damage, helmet: crit, armor: Kindred damage, boots: gold) plus random extras. Salvage what you don't need.
 - **Dawn (prestige):** from stage 60 you can reset for Starshards, which buy 12 permanent **Relics**.
 - **Offline progress:** choose what happens while you're away:
   - 🔥 **Push:** your Kindred clear new stages and bosses as far as their damage allows, then farm at the wall.
@@ -37,6 +47,8 @@ Then open http://localhost:8080.
 |---|---|
 | `js/data.js` | All tunable constants: Kindred, skills, relics, gear, regions |
 | `js/game.js` | Core rules and formulas (no DOM) |
+| `js/classes.js` | Classes, advanced classes and skill trees |
+| `js/hero-art.js` | Hero sprite drawn in code, with equipped gear |
 | `js/offline.js` | Offline Push/Farm simulation |
 | `js/loot.js` | Gear drops and stats |
 | `js/state.js` | Save, load and migrations |

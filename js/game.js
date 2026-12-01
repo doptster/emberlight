@@ -8,6 +8,9 @@ import {
   BASE_OFFLINE_EFF, BASE_OFFLINE_CAP_H,
 } from './data.js';
 import { rollDrop, gearTotals, salvageValue, INVENTORY_CAP_REF } from './loot.js';
+import {
+  CLASSES, ADVANCED, ADVANCE_STAGE, AUTO_TAP_RATE, classMods, treeNodes, skillPointsTotal, skillPointsSpent,
+} from './classes.js';
 
 // ---------- state ----------
 
@@ -24,7 +27,10 @@ export function newState() {
     kindred: KINDRED.map(() => 0),
     skills: Object.fromEntries(SKILLS.map(s => [s.id, { readyAt: 0, activeUntil: 0 }])),
     inventory: [],
-    equipped: { wick: null, glass: null, chain: null, charm: null },
+    equipped: { weapon: null, helmet: null, armor: null, boots: null, ring: null },
+    hero: { cls: null, adv: null, tree: {}, switchPending: false },
+    autoTap: false,
+    combat: { combo: 0, lastTapAt: -99, mana: 0, tapCount: 0, venom: 0 },
     nextItemId: 1,
     shards: 0,
     relics: Object.fromEntries(RELICS.map(r => [r.id, 0])),
@@ -50,7 +56,7 @@ export function regionFor(stage) {
 export function enemyHp(stage) {
   // Smooth exponential with a gentle late-game kink.
   const s = stage - 1;
-  let hp = 12 * Math.pow(1.23, Math.min(s, 120));
+  let hp = 12 * Math.pow(1.27, Math.min(s, 120));
   if (s > 120) hp *= Math.pow(1.17, s - 120);
   return Math.ceil(hp);
 }
@@ -97,26 +103,28 @@ export function skillActive(st, id) { return st.skills[id].activeUntil > st.cloc
 // Aggregate all multipliers. Cheap enough to call every tick.
 export function computeStats(st) {
   const g = gearTotals(st);
+  const m = classMods(st.hero);
   const R = id => relicLevel(st, id);
   const allDmg = 1 + 0.3 * R('heart');
   const dpsMult = allDmg * (1 + 0.4 * R('bond')) * (1 + g.dps) * (1 + 0.05 * st.dawns) *
-    (skillActive(st, 'song') ? 2 : 1);
+    (skillActive(st, 'song') ? 2 : 1) * (1 + m.dpsPct) * m.dpsMult;
   let baseDps = 0;
   for (let i = 0; i < KINDRED.length; i++) baseDps += kindredBaseDps(i, st.kindred[i]);
   const dps = baseDps * dpsMult;
 
   const tapBase = tapBaseDmg(st.tapLevel);
-  const tap = tapBase * allDmg * (1 + g.tap) + dps * (0.04 + 0.01 * R('echo'));
+  const tap = tapBase * allDmg * (1 + g.tap) * (1 + m.tapPct) * m.tapMult + dps * (0.04 + 0.01 * R('echo'));
 
-  const critChance = Math.min(0.6, 0.03 + g.crit + 0.01 * R('eye'));
-  const critMult = 4 + 0.5 * R('sear');
-  const goldMult = (1 + g.gold) * (1 + 0.3 * R('ash')) * (skillActive(st, 'rain') ? 3 : 1);
-  const bossTime = BASE_BOSS_TIME + g.boss + 2 * R('steady');
-  const cdMult = Math.max(0.5, 1 - 0.05 * R('swift'));
-  const dropMult = 1 + 0.25 * R('moth');
+  const critChance = Math.min(0.75, 0.03 + g.crit + 0.01 * R('eye') + m.crit);
+  const critMult = 4 + 0.5 * R('sear') + m.critMult;
+  const goldMult = (1 + g.gold) * (1 + 0.3 * R('ash')) * (skillActive(st, 'rain') ? 3 : 1) * (1 + m.goldPct) * m.goldMult;
+  const bossTime = BASE_BOSS_TIME + g.boss + 2 * R('steady') + m.bossTime;
+  const cdMult = Math.max(0.4, 1 - 0.05 * R('swift') - m.cdPct);
+  const dropMult = (1 + 0.25 * R('moth')) * (1 + m.dropPct);
+  const bossDmgMult = 1 + m.bossDmgPct;
   const offlineEff = BASE_OFFLINE_EFF + 0.08 * R('watch');
   const offlineCapH = BASE_OFFLINE_CAP_H + 2 * R('long');
-  return { dps, tap, critChance, critMult, goldMult, bossTime, cdMult, dropMult, offlineEff, offlineCapH };
+  return { dps, tap, critChance, critMult, goldMult, bossTime, cdMult, dropMult, offlineEff, offlineCapH, bossDmgMult, mods: m };
 }
 
 export function shardsForDawn(st) {
@@ -153,29 +161,70 @@ export class Game {
       maxTimer: boss ? this.stats.bossTime : 0,
       spawnIn: delay,
       seed: this.rng(),
+      ambushed: false,
     };
+    if (st.combat) st.combat.venom = 0;
     this.emit('spawn', st.enemy);
   }
 
+  // One hero attack. `auto` marks taps from Auto-tap or Kindle.
   tap(x, y, auto = false) {
-    const st = this.st, e = st.enemy;
+    const st = this.st, e = st.enemy, c = st.combat, m = this.stats.mods;
     if (!auto) st.stats.taps++;
     if (!e || e.hp <= 0) return 0;
     // Tapping during the brief respawn gap brings the next enemy in at once,
     // so fast tappers never lose taps.
     if (e.spawnIn > 0) e.spawnIn = 0;
-    const crit = this.rng() < this.stats.critChance;
-    const dmg = this.stats.tap * (crit ? this.stats.critMult : 1);
-    if (crit) st.stats.crits++;
+    c.tapCount++;
+
+    let mult = 1;
+    let crit = this.rng() < this.stats.critChance;
+    let special = null;
+    // Swordsman: Combo
+    if (m.comboMax > 0) {
+      c.combo = st.clock - c.lastTapAt <= 1.2 ? Math.min(m.comboMax, c.combo + 1) : 1;
+      mult *= 1 + 0.02 * c.combo;
+    }
+    c.lastTapAt = st.clock;
+    // Samurai: Iaido
+    if (m.iaidoEvery > 0 && c.tapCount % m.iaidoEvery === 0) { crit = true; mult *= 2; special = 'iaido'; }
+    // Assassin: Ambush
+    if (m.ambush > 0 && !e.ambushed) { e.ambushed = true; crit = true; mult *= m.ambush; special = 'ambush'; }
+
+    const dmg = this.stats.tap * mult * (crit ? this.stats.critMult : 1);
+    if (crit) {
+      st.stats.crits++;
+      // Thief: Pickpocket
+      if (m.pickpocket > 0) {
+        const g = Math.ceil(goldFor(st.stage, false) * m.pickpocket * this.stats.goldMult);
+        st.gold += g; st.stats.goldEarned += g;
+      }
+    }
+    // Witch: Venom
+    if (m.venomMax > 0) c.venom = Math.min(m.venomMax, c.venom + 1);
     this.damage(dmg);
-    this.emit('hit', { dmg, crit, x, y, auto });
+    this.emit('hit', { dmg, crit, x, y, auto, special });
+
+    // Mage: Mana -> Arcane Bolt
+    if (m.manaGain > 0) {
+      c.mana += m.manaGain;
+      if (c.mana >= 100) {
+        c.mana -= 100;
+        const cur = st.enemy;
+        if (cur && cur.hp > 0 && cur.spawnIn <= 0) {
+          const bolt = this.stats.tap * m.boltMult;
+          this.damage(bolt);
+          this.emit('hit', { dmg: bolt, crit: true, x: null, y: null, auto, special: 'bolt' });
+        }
+      }
+    }
     return dmg;
   }
 
   damage(dmg) {
     const e = this.st.enemy;
     if (!e || e.hp <= 0) return;
-    e.hp -= dmg;
+    e.hp -= e.boss ? dmg * this.stats.bossDmgMult : dmg;
     if (e.hp <= 0) this.kill();
   }
 
@@ -247,14 +296,18 @@ export class Game {
     if (e.spawnIn > 0) { e.spawnIn -= dt; return; }
 
     if (this.stats.dps > 0) this.damage(this.stats.dps * dt);
+    const c = st.combat;
+    if (c.venom > 0 && st.enemy === e && e.hp > 0) this.damage(this.stats.tap * this.stats.mods.venomPct * c.venom * dt);
 
-    if (skillActive(st, 'kindle')) {
-      st.autoTapAcc += dt * 10;
+    const rate = (skillActive(st, 'kindle') ? 10 : 0) + (st.autoTap && st.hero.cls ? AUTO_TAP_RATE : 0);
+    if (rate > 0) {
+      st.autoTapAcc += dt * rate;
       while (st.autoTapAcc >= 1) {
         st.autoTapAcc -= 1;
         this.tap(null, null, true);
       }
     }
+    if (c.combo > 0 && st.clock - c.lastTapAt > 1.2) c.combo = 0;
 
     const cur = st.enemy;
     if (cur === e && e.boss && e.hp > 0) {
@@ -370,6 +423,50 @@ export class Game {
     return total;
   }
 
+  // ----- hero class -----
+  chooseClass(id) {
+    const hero = this.st.hero;
+    if (!CLASSES[id]) return false;
+    // Switching base class drops the advancement and refunds the tree.
+    if (hero.cls !== id) { hero.adv = null; hero.tree = {}; }
+    hero.cls = id;
+    hero.switchPending = false;
+    this.st.combat = { combo: 0, lastTapAt: -99, mana: 0, tapCount: 0, venom: 0 };
+    this.refresh();
+    this.emit('class', id);
+    return true;
+  }
+
+  canAdvance() {
+    const h = this.st.hero;
+    return !!h.cls && !h.adv && this.st.maxStage >= ADVANCE_STAGE;
+  }
+
+  advanceClass(advId) {
+    const h = this.st.hero, a = ADVANCED[advId];
+    if (!this.canAdvance() || !a || a.base !== h.cls) return false;
+    h.adv = advId;
+    this.refresh();
+    this.emit('advance', advId);
+    return true;
+  }
+
+  skillPoints() { return skillPointsTotal(this.st) - skillPointsSpent(this.st.hero); }
+
+  buyNode(id) {
+    const h = this.st.hero;
+    const node = treeNodes(h).find(n => n.id === id);
+    if (!node || this.skillPoints() <= 0 || (h.tree[id] || 0) >= node.max) return false;
+    h.tree[id] = (h.tree[id] || 0) + 1;
+    this.refresh();
+    this.emit('tree', id);
+    return true;
+  }
+
+  respec() { this.st.hero.tree = {}; this.refresh(); this.emit('tree'); }
+
+  setAutoTap(on) { this.st.autoTap = !!on; this.emit('auto', this.st.autoTap); }
+
   // ----- dawn / relics -----
   canDawn() { return this.st.maxStage >= DAWN_UNLOCK_STAGE; }
 
@@ -386,6 +483,9 @@ export class Game {
     st.farming = false;
     st.tapLevel = 1;
     st.kindred = KINDRED.map(() => 0);
+    st.hero.tree = {};
+    st.hero.switchPending = true;
+    st.combat = { combo: 0, lastTapAt: -99, mana: 0, tapCount: 0, venom: 0 };
     for (const s of Object.values(st.skills)) { s.readyAt = 0; s.activeUntil = 0; }
     // A small head start so Dawn Stride stages are beatable.
     if (st.stage > 1) st.gold = goldFor(st.stage, false) * 40;

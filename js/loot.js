@@ -1,5 +1,6 @@
 // Gear drops, rarities and totals. No DOM.
-import { RARITIES, SLOTS, ITEM_ADJ, GEAR_STATS, INVENTORY_CAP } from './data.js';
+import { RARITIES, SLOTS, ITEM_ADJ, ITEM_NOUNS, GEAR_STATS, INVENTORY_CAP } from './data.js';
+import { classDef } from './classes.js';
 
 export const INVENTORY_CAP_REF = INVENTORY_CAP;
 const BASE_DROP = 0.02; // per normal kill
@@ -15,22 +16,33 @@ function pickRarity(rng, boss) {
   return RARITIES[0];
 }
 
-export function makeItem(stage, rng, boss = false) {
+export const familyOf = st => (classDef(st && st.hero && st.hero.cls) || { family: 'sword' }).family;
+
+function rollStat(s, rarity, stageScale, rng) {
+  const roll = 0.75 + rng() * 0.5;
+  const scale = s.id === 'crit' || s.id === 'boss' ? Math.sqrt(stageScale) : stageScale;
+  const v = s.base * rarity.mult * roll * scale;
+  return s.pct ? Math.round(v * 1000) / 1000 : Math.round(v * 10) / 10;
+}
+
+export function makeItem(stage, rng, boss = false, family = 'sword') {
   const rarity = pickRarity(rng, boss);
   const slot = pick(SLOTS, rng);
-  const pool = [...GEAR_STATS];
-  const stats = {};
   const stageScale = 1 + stage / 40;
-  for (let n = 0; n < rarity.stats && pool.length; n++) {
-    const i = Math.floor(rng() * pool.length);
-    const s = pool.splice(i, 1)[0];
-    const roll = 0.75 + rng() * 0.5;
-    let v = s.base * rarity.mult * roll * (s.id === 'crit' || s.id === 'boss' ? Math.sqrt(stageScale) : stageScale);
-    v = s.pct ? Math.round(v * 1000) / 1000 : Math.round(v * 10) / 10;
-    stats[s.id] = v;
+  const stats = {};
+  const pool = [...GEAR_STATS];
+  // Primary stat for the slot (rings roll any stat), at 1.3× strength.
+  const primaryId = slot.primary || pick(GEAR_STATS, rng).id;
+  const prim = pool.splice(pool.findIndex(x => x.id === primaryId), 1)[0];
+  const pv = rollStat(prim, rarity, stageScale, rng) * 1.3;
+  stats[prim.id] = prim.pct ? Math.round(pv * 1000) / 1000 : Math.round(pv * 10) / 10;
+  for (let n = 1; n < rarity.stats && pool.length; n++) {
+    const s = pool.splice(Math.floor(rng() * pool.length), 1)[0];
+    stats[s.id] = rollStat(s, rarity, stageScale, rng);
   }
-  const name = `${pick(ITEM_ADJ[rarity.id], rng)} ${pick(slot.nouns, rng)}`;
-  return { slot: slot.id, rarity: rarity.id, name, stats, stage, score: scoreStats(stats) };
+  const nouns = ITEM_NOUNS[slot.id][family] || ITEM_NOUNS[slot.id].sword;
+  const name = `${pick(ITEM_ADJ[rarity.id], rng)} ${pick(nouns, rng)}`;
+  return { slot: slot.id, rarity: rarity.id, name, stats, stage, family, score: scoreStats(stats) };
 }
 
 export function scoreStats(stats) {
@@ -47,7 +59,7 @@ export function scoreStats(stats) {
 export function rollDrop(st, stats, boss, rng) {
   const chance = boss ? 1 : BASE_DROP * stats.dropMult;
   if (rng() >= chance) return null;
-  return makeItem(st.stage, rng, boss);
+  return makeItem(st.stage, rng, boss, familyOf(st));
 }
 
 export function equippedItems(st) {

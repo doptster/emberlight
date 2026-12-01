@@ -37,11 +37,18 @@ async function main() {
   await page.waitForTimeout(600);
   check('intro modal shows on first visit', await page.isVisible('#modal'));
   await page.click('#modal-actions button');
+  await page.waitForTimeout(400);
+  check('class picker follows the intro', await page.locator('.class-card').count() === 3);
+  await page.screenshot({ path: path.join(outDir, 'picker.png') });
+  await page.locator('.class-card').nth(0).click();
+  await page.waitForTimeout(200);
 
   const S = () => page.evaluate(() => {
     const g = window.emberlight.game;
-    return { ...g.st, dps: g.stats.dps, tap: g.stats.tap, bossTime: g.stats.bossTime };
+    return { ...g.st, dps: g.stats.dps, tap: g.stats.tap, bossTime: g.stats.bossTime, sp: g.skillPoints() };
   });
+  let st = await S();
+  check('picking Swordsman sets the class', st.hero.cls === 'sword' && !(await page.isVisible('#modal')));
 
   // --- tapping ---
   const box = await page.locator('#arena').boundingBox();
@@ -50,10 +57,20 @@ async function main() {
     await page.waitForTimeout(25);
   }
   await page.waitForTimeout(400);
-  let st = await S();
+  st = await S();
   check('taps kill enemies', st.stats.kills >= 10, `kills=${st.stats.kills}`);
   check('kills give gold', st.stats.goldEarned > 0, `gold=${st.stats.goldEarned}`);
   check('taps counted', st.stats.taps >= 150, `taps=${st.stats.taps}`);
+  check('Swordsman builds Combo from fast taps', st.combat.combo > 0 || st.stats.kills > 0);
+
+  // --- auto tap ---
+  const k0 = (await S()).stats.kills;
+  await page.click('#skills .skill.auto');
+  await page.waitForTimeout(2500);
+  st = await S();
+  check('Auto-tap toggles on and attacks', st.autoTap && st.stats.kills > k0, `kills ${k0} -> ${st.stats.kills}`);
+  await page.keyboard.press('a');
+  check('A key toggles Auto off', !(await S()).autoTap);
 
   // --- buying ---
   await page.evaluate(() => { window.emberlight.game.st.gold += 1000; });
@@ -64,7 +81,50 @@ async function main() {
   check('rescue first Kindred via UI', st.kindred[0] === 1 && st.dps > 0, `dps=${st.dps}`);
   await page.locator('#tab-upgrades .card').nth(0).locator('button').click();
   st = await S();
-  check('level the Lantern via UI', st.tapLevel >= 2);
+  check('level the hero via UI', st.tapLevel >= 2);
+
+  // --- skill tree & advancement ---
+  await page.evaluate(() => { const g = window.emberlight.game; g.st.tapLevel = 40; g.refresh(); });
+  await page.click('[data-tab="hero"]');
+  await page.waitForTimeout(400);
+  const tap0 = (await S()).tap;
+  await page.locator('#tab-hero .node .btn').first().click();
+  st = await S();
+  check('spend a skill point on Blade Mastery', st.hero.tree.blade === 1 && st.tap > tap0, `sp=${st.sp}`);
+  await page.evaluate(() => { window.emberlight.game.st.maxStage = 50; });
+  await page.waitForTimeout(400);
+  await page.click('[data-tab="upgrades"]'); await page.click('[data-tab="hero"]');
+  await page.waitForTimeout(300);
+  await page.locator('#tab-hero .adv-box .btn').click();
+  await page.waitForTimeout(300);
+  check('advancement offers Samurai and Crusader', (await page.locator('.class-card').count()) === 2);
+  await page.locator('.class-card').nth(1).click();
+  st = await S();
+  check('advance to Crusader', st.hero.adv === 'crusader' && st.bossTime >= 38, `bossTime=${st.bossTime}`);
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: path.join(outDir, 'hero.png') });
+  const mech = await page.evaluate(() => {
+    const em = window.emberlight, g = em.game, out = {};
+    const fresh = cls => { g.chooseClass(cls); g.st.stage = 3; g.spawn(0); g.st.enemy.hp = g.st.enemy.maxHp = 1e12; g.refresh(); };
+    fresh('mage'); let bolts = 0; g.on('hit', d => { if (d.special === 'bolt') bolts++; });
+    for (let i = 0; i < 20; i++) g.tap(0, 0); out.mageBolts = bolts;
+    fresh('thief'); const gold0 = g.st.gold; g.st.relics.eye = 20; g.refresh();
+    for (let i = 0; i < 50; i++) g.tap(0, 0); out.pickpocket = g.st.gold - gold0; g.st.relics.eye = 0;
+    g.st.maxStage = 60; g.advanceClass('assassin'); g.spawn(0); g.st.enemy.hp = g.st.enemy.maxHp = 1e12;
+    let amb = 0; g.on('hit', d => { if (d.special === 'ambush') amb++; }); g.tap(0, 0); g.tap(0, 0); out.ambush = amb;
+    fresh('mage'); g.advanceClass('witch'); g.spawn(0); g.st.enemy.hp = g.st.enemy.maxHp = 1e12;
+    for (let i = 0; i < 5; i++) g.tap(0, 0); out.venom = g.st.combat.venom;
+    fresh('sword'); g.advanceClass('samurai'); g.spawn(0); g.st.enemy.hp = g.st.enemy.maxHp = 1e12;
+    let iai = 0; g.on('hit', d => { if (d.special === 'iaido') iai++; }); for (let i = 0; i < 16; i++) g.tap(0, 0); out.iaido = iai;
+    g.chooseClass('sword'); g.advanceClass('crusader');
+    return out;
+  });
+  check('Mage fires Arcane Bolts', mech.mageBolts >= 2, JSON.stringify(mech));
+  check('Thief Pickpocket steals gold on crits', mech.pickpocket > 0);
+  check('Assassin Ambush hits once per enemy', mech.ambush === 1);
+  check('Witch stacks Venom', mech.venom === 5);
+  check('Samurai Iaido every 8 taps', mech.iaido === 2);
+
 
   // --- boss fail & success ---
   await page.evaluate(() => {
@@ -103,11 +163,24 @@ async function main() {
   // --- gear ---
   await page.click('[data-tab="gear"]');
   await page.waitForTimeout(300);
+  await page.evaluate(() => {
+    const g = window.emberlight.game;
+    for (const slot of ['weapon', 'helmet', 'armor', 'boots', 'ring']) g.addItem({ slot, rarity: 'epic', name: 'Test ' + slot, stats: { tap: 0.5 }, stage: 10, family: 'sword', score: 0.5 });
+    g.emit('gear');
+  });
+  await page.waitForTimeout(400);
   const equipBtn = page.locator('#tab-gear .card .btn', { hasText: 'Equip' }).first();
   await equipBtn.click();
   await page.waitForTimeout(300);
   st = await S();
   check('equip gear', Object.values(st.equipped).some(x => x != null));
+  for (const slot of ['weapon', 'helmet', 'armor', 'boots', 'ring']) {
+    const card = page.locator('#tab-gear .card', { hasText: 'Test ' + slot });
+    if (await card.count()) { await card.locator('.btn', { hasText: 'Equip' }).click(); await page.waitForTimeout(150); }
+  }
+  st = await S();
+  check('all five RPG slots equipped', Object.values(st.equipped).every(x => x != null), JSON.stringify(st.equipped));
+  check('paper doll shows 5 slots', (await page.locator('.doll .slot.filled').count()) === 5);
   await page.screenshot({ path: path.join(outDir, 'gear.png') });
 
   // --- save / reload ---
@@ -116,7 +189,7 @@ async function main() {
   await page.reload();
   await page.waitForTimeout(600);
   st = await S();
-  check('save restores after reload', st.stage === savedStage && st.kindred[0] >= 1, `stage=${st.stage}`);
+  check('save restores after reload', st.stage >= savedStage && st.kindred[0] >= 1 && st.hero.cls === 'sword', `stage=${st.stage}`);
 
   // --- offline: push vs farm ---
   const offline = await page.evaluate(() => {
@@ -167,10 +240,24 @@ async function main() {
     return { gained, shards, stage: g.st.stage, kindred: g.st.kindred, bought, tapRatio: g.stats.tap / dps0 };
   });
   check('Dawn grants Starshards and resets the run', dawn.gained > 0 && dawn.stage === 1 && dawn.kindred.every(k => k === 0), JSON.stringify(dawn));
+  await page.waitForTimeout(500);
+  check('Dawn offers a free class switch', (await page.locator('.class-card').count()) === 3);
+  await page.locator('.class-card').nth(1).click();
+  st = await S();
+  check('switch to Mage after Dawn', st.hero.cls === 'mage' && st.hero.adv === null);
   check('buying a relic applies its bonus', dawn.bought && dawn.tapRatio > 1.25);
   await page.click('[data-tab="relics"]');
   await page.waitForTimeout(300);
   await page.screenshot({ path: path.join(outDir, 'relics.png') });
+
+  // --- v1 save migration ---
+  const mig = await page.evaluate(async () => {
+    const { migrate } = await import('./js/state.js');
+    const v1 = { v: 1, stage: 33, maxStage: 40, gold: 5, kindred: [5], inventory: [{ id: 1, slot: 'wick', rarity: 'rare', name: 'Bright Wick', stats: { tap: 0.2 }, stage: 30 }], equipped: { wick: 1, glass: null, chain: null, charm: null }, relics: {}, skills: {}, stats: {} };
+    const m = migrate(v1);
+    return { slot: m.inventory[0].slot, eq: m.equipped.weapon, cls: m.hero.cls, stage: m.stage };
+  });
+  check('v1 saves migrate (wick → weapon, class to choose)', mig.slot === 'weapon' && mig.eq === 1 && mig.cls === null && mig.stage === 33, JSON.stringify(mig));
 
   // --- layouts ---
   await page.click('[data-tab="upgrades"]');

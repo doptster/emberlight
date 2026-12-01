@@ -48,8 +48,8 @@ if (loaded) {
 } else {
   ui.modal(`<h2>🏮 Emberlight</h2>
     <p>The world has gone quiet under the <b>Hush</b>, a living fog that swallows every light.</p>
-    <p>You are the last <b>Lantern</b>. Tap the fog creatures to flare them away, rescue the <b>Kindred</b> fire spirits, and keep the night at bay, even while you sleep.</p>`,
-  [{ label: 'Light the way', cls: 'btn' }]);
+    <p>You are one of the last <b>Lightbearers</b>, carrying a lantern ember into the dark. Strike down the fog creatures, rescue the <b>Kindred</b> fire spirits, and keep the night at bay, even while you sleep.</p>`,
+  [{ label: 'Light the way', cls: 'btn', fn: () => { setTimeout(() => ui.showClassPicker(), 0); } }]);
 }
 ui.update(true);
 
@@ -69,7 +69,13 @@ function loop(now) {
   renderer.draw(Math.min(dt, 0.1));
   ui.frame();
   uiAcc += dt;
-  if (uiAcc > 0.2) { uiAcc = 0; ui.update(); }
+  if (uiAcc > 0.2) {
+    uiAcc = 0;
+    ui.update();
+    // A hero needs a class: on a new game, an old save, or right after a Dawn.
+    const h = game.st.hero;
+    if ((!h.cls || h.switchPending) && !ui.modalOpen) ui.showClassPicker(!!h.cls);
+  }
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(t => { last = t; requestAnimationFrame(loop); });
@@ -105,6 +111,8 @@ window.addEventListener('keydown', e => {
   if (e.code === 'Space') {
     e.preventDefault();
     if (!e.repeat) game.tap(null, null);
+  } else if (e.key === 'a' || e.key === 'A') {
+    game.setAutoTap(!game.st.autoTap);
   } else if (/^[1-4]$/.test(e.key)) {
     game.useSkill(SKILLS[Number(e.key) - 1].id);
   }

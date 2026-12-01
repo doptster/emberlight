@@ -31,6 +31,9 @@ The world has gone quiet under the **Hush**, a living fog that swallows every li
   - 🌾 **Farm:** your Kindred loop your current stage for steady gold.
 - Autosave, plus export/import of your save code. Works on phone and desktop.
 
+## Art Lab
+`lab.html` is a side-by-side review of six art styles for the hero and Kindred: Flat Ember (current), Bold Cartoon, Chibi, Pixel 16-bit, Shadow & Ember and Storybook. They all play the same attack animations. Switch class, gear and Kindred; tap a card to watch it large; then pick a favorite. On GitHub Pages it lives at `/emberlight/lab.html`.
+
 ## Developer mode (for testing)
 Add `#dev` to the end of the game's URL, or tap the **🏮 Emberlight** title 5 times quickly. A **DEV** badge and a 🛠 button appear. The panel offers:
 - **One-click class switch:** any of the 9 base and advanced classes, with a fresh skill tree and no stage requirement.
@@ -61,6 +64,7 @@ Then open http://localhost:8080.
 | `js/hero-art.js` | Hero sprite drawn in code (front and back), with equipped gear |
 | `js/anim.js` | Attack animations: keyframed poses and easing |
 | `js/kindred-art.js` | The Kindred creatures, their idle life and attacks |
+| `lab.html`, `js/lab.js`, `js/art-styles.js` | Art Lab: compare art styles side by side |
 | `js/offline.js` | Offline Push/Farm simulation |
 | `js/loot.js` | Gear drops and stats |
 | `js/state.js` | Save, load and migrations |

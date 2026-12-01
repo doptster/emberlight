@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>Emberlight Art Lab</title>
+<style>
+/* VOICE occasion: a game's art review, playful but focused
+   IDEA a concept-art review wall: the same fight shown in six finishes
+   PICTURE five live battle cards, each animating the same attack loop
+   COLOUR night plum ground, warm ember accent, parchment text
+   TYPE system UI, heavy weights for names
+   LAYOUT controls strip on top, card grid (1 col phone, 2 at 720, 3 desktop), pick bar pinned at the bottom */
+:root { color-scheme: dark; --bg: #120c14; --card: #221827; --line: #3b2d42; --ink: #f3e9df; --muted: #b3a49a; --ember: #ffb35c; --ember2: #ff7a3d; }
+* { box-sizing: border-box; min-width: 0; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow-x: clip; }
+.wrap { max-width: 1240px; margin: 0 auto; padding: 18px max(4vw, 16px, env(safe-area-inset-right, 0px)) 96px max(4vw, 16px, env(safe-area-inset-left, 0px)); }
+h1 { font-size: clamp(28px, 4vw, 40px); line-height: 1.05; letter-spacing: -.02em; margin: 4px 0 6px; }
+h1 span { color: var(--ember); }
+.lede { color: var(--muted); margin: 0 0 14px; max-width: 62ch; }
+.controls { display: grid; gap: 8px; background: #1a1220; border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; margin-bottom: 16px; position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; }
+.ctl { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.ctl > span { font-size: 13px; color: var(--muted); width: 52px; flex: none; }
+.segs { display: flex; gap: 5px; flex-wrap: wrap; flex: 1; }
+.segs button, .hit { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 99px; padding: 6px 11px; font: inherit; font-size: 13px; cursor: pointer; min-height: 34px; }
+.segs button[aria-pressed="true"] { background: var(--ember); color: #2a1406; border-color: var(--ember); font-weight: 800; }
+.hit { background: linear-gradient(180deg, var(--ember), var(--ember2)); color: #2a1406; font-weight: 800; border: 0; }
+.heroes { overflow-x: auto; flex-wrap: nowrap; scrollbar-width: thin; padding-bottom: 2px; }
+.heroes button { white-space: nowrap; }
+.grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+@media (min-width: 720px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1080px) { .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.card { background: var(--card); border: 2px solid var(--line); border-radius: 16px; overflow: hidden; display: flex; flex-direction: column; }
+.card.picked { border-color: var(--ember); box-shadow: 0 0 0 2px #ffb35c55, 0 10px 30px #0008; }
+.stage { position: relative; display: block; width: 100%; aspect-ratio: 5 / 4; border: 0; padding: 0; background: #000; cursor: zoom-in; }
+.stage canvas, #big-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.zoom { position: absolute; right: 8px; top: 8px; background: #000a; color: #fff; border-radius: 8px; padding: 2px 7px; font-size: 14px; }
+.meta { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 10px 12px 12px; }
+.meta p { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
+.sname { font-weight: 800; font-size: 17px; display: flex; align-items: center; gap: 8px; }
+.letter { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; background: var(--ember); color: #2a1406; font-size: 14px; }
+.pick { flex: none; border: 0; border-radius: 10px; padding: 9px 12px; font: inherit; font-weight: 800; cursor: pointer; background: #3a2a1f; color: var(--ember); min-height: 40px; }
+.card.picked .pick { background: linear-gradient(180deg, var(--ember), var(--ember2)); color: #2a1406; }
+.pickbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; background: #1d1420f2; border-top: 1px solid var(--ember); padding: 12px max(4vw, 16px) max(12px, env(safe-area-inset-bottom)); text-align: center; font-size: 15px; }
+.pickbar b { color: var(--ember); }
+.big { position: fixed; inset: 0; z-index: 20; background: #000d; display: grid; place-items: center; padding: 16px; }
+.big .panel { width: min(100%, 980px); background: var(--card); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+#big-stage { position: relative; width: 100%; aspect-ratio: 16 / 10; max-height: 72vh; background: #000; }
+.big .row { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 12px 14px; flex-wrap: wrap; }
+.big .row p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+.big .btns { display: flex; gap: 8px; }
+.ghost { border: 1px solid var(--line); background: transparent; color: var(--ink); border-radius: 10px; padding: 9px 12px; font: inherit; cursor: pointer; min-height: 40px; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Emberlight <span>Art Lab</span></h1>
+  <p class="lede">The same fight, six finishes. Every card plays the identical attack animation with the same Kindred, so only the look differs. Switch the class, gear and Kindred, tap a card to watch it large, then pick your favourite.</p>
+
+  <div class="controls" aria-label="Preview controls">
+    <div class="ctl"><span>Class</span><div class="segs heroes" id="ctl-hero"></div></div>
+    <div class="ctl"><span>Gear</span><div class="segs" id="ctl-gear"></div></div>
+    <div class="ctl"><span>Kindred</span><div class="segs heroes" id="ctl-kin"></div></div>
+    <div class="ctl"><span>Play</span><div class="segs" id="ctl-auto"></div><div class="segs" id="ctl-speed"></div><button type="button" class="hit" id="ctl-hit">⚔️ Attack now</button></div>
+  </div>
+
+  <div class="grid" id="grid"></div>
+</div>
+
+<div class="pickbar" id="pickbar" hidden>Your pick: <b id="pickname"></b>. Tell Claude in the chat which one you chose.</div>
+
+<div class="big" id="big" hidden>
+  <div class="panel" role="dialog" aria-modal="true" aria-labelledby="big-title">
+    <div id="big-stage"></div>
+    <div class="row">
+      <div><b id="big-title"></b><p id="big-blurb"></p></div>
+      <div class="btns"><button type="button" class="ghost" id="big-close">Close</button><button type="button" class="pick" id="big-pick">This one</button></div>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="js/lab.js"></script>
+</body>
+</html>

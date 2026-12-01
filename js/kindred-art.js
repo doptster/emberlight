@@ -24,7 +24,7 @@ const easeOut = x => 1 - Math.pow(1 - x, 3);
 const easeIn = x => x * x * x;
 
 // Homes as fractions of the arena; layer: 0 sky, 1 back, 2 mid, 3 front.
-const HOMES = {
+export const HOMES = {
   // size is relative to the hero's height (100 = one hero)
   moth:   { x: 0.34, y: 0.56, layer: 3, size: 0.8, every: [1.4, 2.2], dur: 0.7 },
   candle: { x: 0.25, y: 0.95, layer: 3, size: 0.95, every: [1.8, 2.8], dur: 0.6 },
@@ -163,7 +163,7 @@ const glowDot = (ctx, x, y, r, col) => { const g = ctx.createRadialGradient(x, y
 // world position of the enemy in a creature's local (possibly mirrored) frame
 function localEnemy(P, info) { const flip = P.x > info.w / 2 ? -1 : 1; return { x: (info.enemy.x - P.x) * flip, y: info.enemy.y - P.y }; }
 
-const DRAW = {
+export const DRAW = {
   toad(ctx, P, u, t, a, info) {
     ctx.save(); face(ctx, P, info);
     const E = localEnemy(P, info);

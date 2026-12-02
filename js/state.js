@@ -1,7 +1,7 @@
 // Save / load / reset via localStorage. Every storage access is guarded,
 // since storage can be unavailable (private mode, blocked site data).
 import { SAVE_KEY, SAVE_VERSION, KINDRED, SKILLS, RELICS, LEGACY_SLOT_MAP, SLOTS } from './data.js';
-import { scoreStats } from './loot.js';
+import { scoreStats, migrateItemStats } from './loot.js';
 import { treeValid } from './classes.js';
 import { newState } from './game.js';
 
@@ -40,7 +40,9 @@ export function migrate(st) {
   // v1 -> v2: old gear slots (wick/glass/chain/charm) become RPG slots.
   out.inventory = (Array.isArray(st.inventory) ? st.inventory : []).map(it => {
     const slot = LEGACY_SLOT_MAP[it.slot] || it.slot;
-    return { ...it, slot, family: it.family || 'sword', score: scoreStats(it.stats || {}) };
+    const legacy = it.stats && ('tap' in it.stats || 'dps' in it.stats);
+    const stats = legacy ? migrateItemStats({ ...it, family: it.family || 'sword' }) : (it.stats || {});
+    return { ...it, slot, stats, family: it.family || 'sword', score: scoreStats(stats) };
   }).filter(it => SLOTS.some(s => s.id === it.slot));
   out.equipped = { ...base.equipped };
   for (const [slot, id] of Object.entries(st.equipped || {})) {

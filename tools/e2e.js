@@ -143,40 +143,43 @@ async function main() {
   await page.screenshot({ path: path.join(outDir, 'hero.png') });
   const mech = await page.evaluate(() => {
     const em = window.emberlight, g = em.game, out = {};
+    // ready the hero before each attack (tests skip real time between hits)
+    const T = () => { g.st.combat.nextAt = 0; g.st.combat.charges = Math.max(g.st.combat.charges, 1); g.tap(0, 0); };
     const fresh = cls => { g.chooseClass(cls); g.st.stage = 3; g.spawn(0); g.st.enemy.hp = g.st.enemy.maxHp = 1e12; g.refresh(); };
     fresh('mage'); let bolts = 0; g.on('hit', d => { if (d.special === 'bolt') bolts++; });
-    for (let i = 0; i < 20; i++) g.tap(0, 0); out.mageBolts = bolts;
+    for (let i = 0; i < 20; i++) T(); out.mageBolts = bolts;
     fresh('thief'); const gold0 = g.st.gold; g.st.relics.eye = 20; g.refresh();
-    for (let i = 0; i < 50; i++) g.tap(0, 0); out.pickpocket = g.st.gold - gold0; g.st.relics.eye = 0;
+    for (let i = 0; i < 50; i++) T(); out.pickpocket = g.st.gold - gold0; g.st.relics.eye = 0;
     g.st.maxStage = 60; g.advanceClass('assassin'); g.spawn(0); g.st.enemy.hp = g.st.enemy.maxHp = 1e12;
-    let amb = 0; g.on('hit', d => { if (d.special === 'ambush') amb++; }); g.tap(0, 0); g.tap(0, 0); out.ambush = amb;
+    let amb = 0; g.on('hit', d => { if (d.special === 'ambush') amb++; }); T(); T(); out.ambush = amb;
     fresh('mage'); g.advanceClass('witch'); g.spawn(0); g.st.enemy.hp = g.st.enemy.maxHp = 1e12;
-    for (let i = 0; i < 5; i++) g.tap(0, 0); out.venom = g.st.combat.venom;
+    for (let i = 0; i < 5; i++) T(); out.venom = g.st.combat.venom;
     fresh('sword'); g.advanceClass('samurai'); g.spawn(0); g.st.enemy.hp = g.st.enemy.maxHp = 1e12;
-    let iai = 0; g.on('hit', d => { if (d.special === 'iaido') iai++; }); for (let i = 0; i < 16; i++) g.tap(0, 0); out.iaido = iai;
+    let iai = 0; g.on('hit', d => { if (d.special === 'iaido') iai++; }); for (let i = 0; i < 16; i++) T(); out.iaido = iai;
     g.chooseClass('sword'); g.advanceClass('crusader');
     return out;
   });
   check('Mage fires Arcane Bolts', mech.mageBolts >= 2, JSON.stringify(mech));
   check('Thief Pickpocket steals gold on crits', mech.pickpocket > 0);
   check('Assassin Ambush hits once per enemy', mech.ambush === 1);
-  check('Witch stacks Venom', mech.venom === 5);
-  check('Samurai Iaido every 8 taps', mech.iaido === 2);
+  check('Witch poison bolts stack Venom (3 per bolt, max 15)', mech.venom === 15);
+  check('Samurai Iaido every 5th hit', mech.iaido === 3);
   const caps = await page.evaluate(() => {
     const g = window.emberlight.game, out = {};
+    const T = () => { g.st.combat.nextAt = 0; g.st.combat.charges = Math.max(g.st.combat.charges, 1); g.tap(0, 0); };
     const setup = (cls, adv, nodes) => {
       g.chooseClass(cls); g.st.tapLevel = 300; g.st.maxStage = 60; if (adv) g.advanceClass(adv);
       for (const id of nodes) g.buyNode(id);
       g.st.stage = 3; g.spawn(0); g.st.enemy.hp = g.st.enemy.maxHp = 1e15; g.refresh();
     };
-    setup('thief', 'assassin', ['knives', 'nimble', 'vital', 'pocket', 'fleet', 'purse', 'leth', 'mark', 'shad', 'exec']);
+    setup('thief', 'assassin', ['knives', 'nimble', 'vital', 'pocket', 'twin', 'purse', 'leth', 'mark', 'step', 'exec']);
     g.st.enemy.maxHp = 1000; g.st.enemy.hp = 140; const k0 = g.st.stats.kills; g.damage(1); out.execute = g.st.stats.kills > k0;
-    setup('mage', 'wizard', ['focus', 'flow', 'over', 'clar', 'insight', 'echo', 'famil', 'arch', 'ley', 'meteor']);
-    let met = 0; g.on('hit', d => { if (d.special === 'meteor') met++; }); for (let i = 0; i < 80; i++) g.tap(0, 0); out.meteor = met;
+    setup('mage', 'wizard', ['focus', 'flow', 'over', 'clar', 'split', 'echo', 'famil', 'chain', 'ley', 'meteor']);
+    let met = 0; g.on('hit', d => { if (d.special === 'meteor') met++; }); for (let i = 0; i < 80; i++) T(); out.meteor = met;
     g.st.stage = 5; g.spawn(0); out.judgmentOff = g.st.enemy.hp / g.st.enemy.maxHp;
-    setup('sword', 'crusader', ['blade', 'moment', 'giant', 'cry', 'wind', 'whirl', 'aegis', 'might', 'bulw', 'judge']);
+    setup('sword', 'crusader', ['blade', 'moment', 'giant', 'cry', 'wind', 'whirl', 'consec', 'might', 'throw', 'judge']);
     g.st.stage = 5; g.spawn(0); out.judgment = g.st.enemy.hp / g.st.enemy.maxHp;
-    let wh = 0; g.st.enemy.hp = g.st.enemy.maxHp = 1e15; g.on('hit', d => { if (d.special === 'whirl') wh++; }); for (let i = 0; i < 25; i++) g.tap(0, 0); out.whirl = wh;
+    let wh = 0; g.st.enemy.hp = g.st.enemy.maxHp = 1e15; g.on('hit', d => { if (d.special === 'whirl') wh++; }); for (let i = 0; i < 25; i++) T(); out.whirl = wh;
     return out;
   });
   check('capstones work: Execute, Meteor, Divine Judgment, Whirlwind', caps.execute && caps.meteor >= 1 && caps.judgmentOff === 1 && caps.judgment < 0.9 && caps.whirl >= 2, JSON.stringify(caps));
@@ -389,6 +392,25 @@ async function main() {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.waitForTimeout(400);
   await page.screenshot({ path: path.join(outDir, 'desktop.png') });
+
+  // --- traits & class advice UI ---
+  await page.evaluate(() => { const g = window.emberlight.game; g.devSetClass('mage', 'witch'); g.st.stage = 31; g.st.enemyIdx = 0; g.spawn(0); });
+  await page.waitForTimeout(400);
+  check('trait badge shows Regenerating and that the Witch excels', /Regenerating/.test(await page.textContent('#trait-badge')) && /you excel/.test(await page.textContent('#trait-badge')));
+  await page.click('#trait-badge');
+  await page.waitForTimeout(200);
+  const card = await page.textContent('#modal-body');
+  check('trait card lists the best classes', /Best:/.test(card) && /Witch/.test(card));
+  await page.screenshot({ path: path.join(outDir, 'trait-card.png') });
+  await page.click('#modal-actions button');
+  await page.evaluate(() => { const g = window.emberlight.game; g.addItem({ slot: 'ring', rarity: 'epic', name: 'Runed Ring', stats: { summon: 0.3, ad: 0.2 }, stage: 30, family: 'staff', score: 0.3 }); g.emit('gear'); });
+  await page.click('[data-tab="gear"]');
+  await page.waitForTimeout(400);
+  check('gear marks the Witch\'s preferred stats with ★', (await page.locator('#tab-gear .pref', { hasText: 'Summon' }).count()) > 0);
+  await page.click('[data-tab="hero"]');
+  await page.waitForTimeout(400);
+  check('Hero tab shows where your class shines', /Strong in:/.test(await page.textContent('#tab-hero')));
+  await page.screenshot({ path: path.join(outDir, 'hero-v6.png') });
 
   // --- sound settings ---
   await page.click('[data-tab="more"]');

@@ -418,3 +418,15 @@ textarea { background: #0f0c12; color: var(--ink); border-color: var(--line); }
 .sound-box input[type=range] { width: 100%; accent-color: var(--ember); height: 28px; }
 .sound-box .mute { display: flex; align-items: center; gap: 8px; font-size: 14px; }
 .sound-box .mute input { width: 18px; height: 18px; accent-color: var(--ember); }
+
+/* ---------- traits & class identity ---------- */
+.trait-badge { margin-top: 4px; border: 1px solid var(--line); background: var(--card2); color: var(--ink); border-radius: 99px; padding: 3px 10px; font-size: 12px; cursor: pointer; font-weight: 600; }
+.trait-badge.mine { border-color: var(--good); color: var(--good); }
+.strong { font-size: 12px; color: var(--muted); margin-top: 4px; }
+.strong b { color: var(--ink); }
+.item-stats .pref { color: var(--gold); }
+.pips { display: inline-flex; gap: 3px; vertical-align: middle; }
+.pips i { width: 10px; height: 10px; border-radius: 50%; border: 1px solid #c9a6ff; background: transparent; display: inline-block; }
+.pips i.on { background: #c9a6ff; box-shadow: 0 0 6px #c9a6ff; }
+.pips i.part { background: conic-gradient(#c9a6ff var(--p), transparent 0); }
+.trait-table { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px 10px; font-size: 13px; margin: 6px 0 10px; }

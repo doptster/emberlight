@@ -1,7 +1,7 @@
 // Static game data for Emberlight. Pure constants, no DOM.
 
 export const SAVE_KEY = 'emberlight.save.v1';
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 
 export const ENEMIES_PER_STAGE = 10;
 export const BOSS_EVERY = 5;
@@ -64,7 +64,7 @@ export const SKILLS = [
   { id: 'rain',   name: 'Ember Rain',  icon: '🪙', unlock: 8,  cooldown: 180, duration: 30,
     desc: 'Gold from kills ×3 for 30s.' },
   { id: 'kindle', name: 'Kindle',      icon: '🔥', unlock: 15, cooldown: 240, duration: 30,
-    desc: 'The Lantern auto-taps 10 times per second for 30s.' },
+    desc: 'For 30s your hero attacks automatically at double speed (mages recharge twice as fast).' },
   { id: 'song',   name: 'Hearthsong',  icon: '🎶', unlock: 25, cooldown: 300, duration: 30,
     desc: 'Kindred damage ×2 for 30s.' },
 ];
@@ -76,12 +76,13 @@ export const RARITIES = [
   { id: 'mythic', name: 'Mythic', color: '#ffb347', weight: 1,  mult: 5,   stats: 3 },
 ];
 
-// RPG gear. Each slot has a guaranteed primary stat; rarer items roll extras.
+// RPG gear. Each slot has a guaranteed primary stat (by weapon family);
+// rarer items roll extras, weighted toward stats that suit the family.
 export const SLOTS = [
-  { id: 'weapon', name: 'Weapon', icon: '🗡️', primary: 'tap' },
-  { id: 'helmet', name: 'Helmet', icon: '⛑️', primary: 'crit' },
-  { id: 'armor',  name: 'Armor',  icon: '🥋', primary: 'dps' },
-  { id: 'boots',  name: 'Boots',  icon: '🥾', primary: 'gold' },
+  { id: 'weapon', name: 'Weapon', icon: '🗡️', primary: { sword: 'ad', staff: 'ap', dagger: 'ad' } },
+  { id: 'helmet', name: 'Helmet', icon: '⛑️', primary: { sword: 'critDmg', staff: 'mpen', dagger: 'crit' } },
+  { id: 'armor',  name: 'Armor',  icon: '🥋', primary: { sword: 'summon', staff: 'summon', dagger: 'summon' } },
+  { id: 'boots',  name: 'Boots',  icon: '🥾', primary: { sword: 'aspd', staff: 'aspd', dagger: 'aspd' } },
   { id: 'ring',   name: 'Ring',   icon: '💍', primary: null },
 ];
 
@@ -104,14 +105,42 @@ export const ITEM_ADJ = {
 // Old v1 gear slots map onto the new ones when a save is migrated.
 export const LEGACY_SLOT_MAP = { wick: 'weapon', glass: 'helmet', chain: 'armor', charm: 'ring' };
 
-// Gear stats: base value at rarity mult 1, stage 1.
+// Gear stats (League-style). Base value at rarity mult 1, stage 1.
+//   ad / ap     attack damage / ability power (physical vs magic hits)
+//   arpen/mpen  ignore a share of enemy Armor / Magic Resist
+//   aspd        attack speed (blades swing faster, mages recharge faster)
+//   lethal      bonus damage vs Giants, elites and bosses
+//   summon      Kindred and familiar damage; poison: venom/poison damage
 export const GEAR_STATS = [
-  { id: 'tap',  name: 'Tap damage',  base: 0.12, pct: true },
-  { id: 'dps',  name: 'Kindred damage', base: 0.12, pct: true },
-  { id: 'gold', name: 'Gold',        base: 0.10, pct: true },
-  { id: 'crit', name: 'Crit chance', base: 0.006, pct: true, cap: 0.05 },
-  { id: 'boss', name: 'Boss time',   base: 0.8, pct: false, unit: 's', cap: 6 },
+  { id: 'ad',      name: 'Attack Damage',   short: 'AD',    base: 0.15,  pct: true },
+  { id: 'ap',      name: 'Ability Power',   short: 'AP',    base: 0.15,  pct: true },
+  { id: 'aspd',    name: 'Attack Speed',    short: 'AS',    base: 0.06,  pct: true, cap: 1.0, flat: true },
+  { id: 'crit',    name: 'Crit Chance',     short: 'Crit',  base: 0.012, pct: true, cap: 0.35, flat: true },
+  { id: 'critDmg', name: 'Crit Damage',     short: 'CDmg',  base: 0.3,   pct: false, unit: '×' },
+  { id: 'arpen',   name: 'Armor Pen',       short: 'ArPen', base: 0.06,  pct: true, cap: 0.6, flat: true },
+  { id: 'mpen',    name: 'Magic Pen',       short: 'MPen',  base: 0.06,  pct: true, cap: 0.6, flat: true },
+  { id: 'lethal',  name: 'Lethality',       short: 'Leth',  base: 0.10,  pct: true },
+  { id: 'summon',  name: 'Summon Power',    short: 'Summ',  base: 0.15,  pct: true },
+  { id: 'poison',  name: 'Poison Power',    short: 'Pois',  base: 0.15,  pct: true },
+  { id: 'gold',    name: 'Gold Find',       short: 'Gold',  base: 0.12,  pct: true },
+  { id: 'boss',    name: 'Boss Time',       short: 'Boss',  base: 0.8,   pct: false, unit: 's', cap: 8, flat: true },
 ];
+
+// How often each stat rolls as an extra, per weapon family (class affinity).
+export const FAMILY_STATS = {
+  sword:  { ad: 5, arpen: 3, critDmg: 3, lethal: 2, aspd: 1, crit: 1, summon: 1, gold: 1, boss: 1 },
+  staff:  { ap: 5, mpen: 3, aspd: 2, summon: 3, poison: 2, crit: 0.5, gold: 1, boss: 1 },
+  dagger: { aspd: 3, crit: 4, lethal: 3, ad: 2, critDmg: 2, arpen: 1, gold: 2, summon: 0.5 },
+};
+
+// Each path's favourite stats: marked ★ on items, weighted up when scoring.
+export const PREFERRED = {
+  sword: ['ad', 'arpen', 'critDmg'], samurai: ['ad', 'critDmg', 'crit'], crusader: ['ad', 'lethal', 'boss'],
+  mage: ['ap', 'aspd', 'mpen'], wizard: ['ap', 'mpen', 'aspd'], witch: ['summon', 'poison', 'ap'],
+  thief: ['aspd', 'crit', 'gold'], assassin: ['lethal', 'crit', 'aspd'], trickster: ['gold', 'aspd', 'crit'],
+};
+// Stats that do nothing for a family (scored near zero for it).
+export const USELESS = { sword: ['ap', 'mpen', 'poison'], staff: ['ad', 'arpen', 'critDmg'], dagger: ['ap', 'mpen', 'poison'] };
 
 // Relics bought with Starshards after a Dawn.
 export const RELICS = [

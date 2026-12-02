@@ -246,6 +246,13 @@ export function initAudio(game, renderer, ui, hooks) {
   game.on('advance', () => snd.fanfare());
   game.on('dawn', () => snd.sunrise());
   game.on('class', () => snd.learn());
+  game.on('blocked', () => { if (snd.can('blocked', 0.25)) snd.tone(1800, 0.08, { type: 'square', gain: 0.04 }); });
+  game.on('ward', on => { if (on && snd.can('ward', 1)) snd.tone(660, 0.5, { type: 'sine', gain: 0.08, glide: 990 }); });
+  game.on('treasure', () => snd.loot('mythic'));
+  game.on('treasureFled', () => snd.bossFail());
+  game.on('ambushWon', () => snd.fanfare());
+  game.on('familiar', () => snd.kin('moth'));
+  game.on('spawn', e => { if (e.boss && e.trait === 'enraged' && snd.can('enrage', 2)) snd.noise(0.6, { type: 'lowpass', from: 300, to: 120, gain: 0.3 }); });
   document.addEventListener('click', e => { if (e.target.closest && e.target.closest('.tabs button, .btn, .seg, .art-btn')) snd.ui(); });
 
   // HUD mute button

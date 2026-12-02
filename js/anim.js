@@ -95,6 +95,7 @@ export class Animator {
     this.pose = { ...this.guard };
     this.lastStart = -1;
     this.clock = 0;
+    this.speed = 1; // class rhythm: >1 plays moves faster
   }
 
   setFamily(family) {
@@ -121,7 +122,7 @@ export class Animator {
     const fast = this.clock - this.lastStart < 0.35;
     this.lastStart = this.clock;
     const keys = entry.move.keys.map(([t, part, e]) => [t, { ...this.guard, ...part }, e]);
-    this.cur = { ...entry, keys, t: 0, dur: entry.move.dur * (fast ? 0.8 : 1), from: { ...this.pose }, hit: false, released: false };
+    this.cur = { ...entry, keys, t: 0, dur: entry.move.dur * (fast ? 0.8 : 1) / (this.speed || 1), from: { ...this.pose }, hit: false, released: false };
   }
 
   update(dt) {

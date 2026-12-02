@@ -89,10 +89,13 @@ export class Renderer {
     const st = this.game.st, cls = st.hero.cls, adv = st.hero.adv;
     const n = this.atkN++;
     const fx = () => this.impact(d);
+    if (special === 'holy' || special === 'throw') { this.impact(d); return; } // rides along with the main swing
     if (cls === 'mage') {
-      const big = special === 'bolt' || special === 'meteor' || special === 'echo' || burst;
+      const big = special === 'bolt' || special === 'meteor' || special === 'echo' || special === 'overload' || burst;
       if (special === 'echo') { setTimeout(() => this.launchOrb(d, true), 120); return; }
-      this.anim.play(big ? 'bolt' : 'cast', null, () => this.launchOrb(d, big));
+      if (special === 'split') { this.launchOrb(d, false, true); return; }       // forks fly without a new cast
+      if (special === 'bolt' || special === 'meteor') { this.anim.play('bolt', null, () => this.launchOrb(d, true)); return; }
+      this.anim.play(big ? 'bolt' : 'cast', null, () => this.launchOrb(d, big, special === 'spark'));
       return;
     }
     let move;
@@ -104,13 +107,13 @@ export class Renderer {
     this.anim.play(move, fx);
   }
 
-  launchOrb(d, big) {
-    if (this.audio) this.audio.cast(big);
+  launchOrb(d, big, small = false) {
+    if (this.audio && !small) this.audio.cast(big);
     const tip = this.weaponTip, ep = this.enemyPos;
     const meteor = d.special === 'meteor';
     this.orbs.push({
       x: tip.x, y: tip.y, sx: tip.x, sy: tip.y, tx: ep.x + (Math.random() - .5) * 24, ty: ep.y + (Math.random() - .5) * 20,
-      t: 0, dur: big ? 0.2 : 0.16, r: meteor ? 14 : big ? 9 : 5, tail: [],
+      t: 0, dur: big ? 0.2 : 0.16, r: meteor ? 14 : big ? 9 : small ? 3 : 5, tail: [],
       col: meteor ? '#ff8a3d' : this.game.st.hero.adv === 'witch' ? '#8fe388' : big ? '#c9a6ff' : '#9fd3ff',
       bend: (Math.random() - 0.5) * 120, d,
     });
@@ -141,7 +144,9 @@ export class Renderer {
     }
     if (this.game.st.hero.adv === 'trickster' && crit) for (let i = 0; i < 4; i++) this.parts.push({ x: ep.x, y: ep.y, vx: (Math.random() - .5) * 160, vy: -80 - Math.random() * 120, life: .8, max: .8, r: 3.5, col: '#ffd166' });
     if (!auto || crit || special || Math.random() < 0.3) {
-      const label = { iaido: ' Iaido!', ambush: ' Ambush!', bolt: ' ✦', echo: ' ✦✦', meteor: ' ☄️ Meteor!', whirl: ' Whirlwind!' }[special] || (crit ? '!' : '');
+      const label = { iaido: ' Iaido!', ambush: ' Ambush!', bolt: ' ✦', echo: ' ✦✦', meteor: ' ☄️ Meteor!', whirl: ' Whirlwind!', perfect: ' Perfect!', riposte: ' Riposte!',
+        holy: ' ✨ Holy', throw: ' 🛡️ Throw', backstab: '!', overload: ' 💥 Overload', split: '', spark: '' }[special] ?? (crit ? '!' : '');
+      if (arguments[0].blocked) { this.texts.push({ x: tx, y: ty, txt: '🔰 Warded!', life: 0.7, max: 0.7, crit: false }); return; }
       this.texts.push({ x: tx, y: ty, txt: fmt(dmg) + label, life: 0.9, max: 0.9, crit: crit || burst, big: burst || !!special });
     }
     this.flash = Math.min(1, this.flash + (crit ? .5 : .2));
@@ -258,6 +263,8 @@ export class Renderer {
     const look = lookFromState(st);
     if (this.style.chibi) look.prop = { head: 1.6, leg: 0.62, arm: 0.85 };
     this.anim.setFamily(look.family);
+    const s = this.game.stats;
+    this.anim.speed = s.mage ? 1 : Math.max(0.65, Math.min(2.2, s.rate / 3));
     const pose = this.anim.update(dt);
     // afterimages for dashes
     if (this.anim.ghosts) {
@@ -401,7 +408,7 @@ export class Renderer {
     if (!e || e.hp <= 0 || e.spawnIn > 0) return;
     this.enemyScale += (1 - this.enemyScale) * Math.min(1, dt * 10);
     const ep = this.enemyPos;
-    const base = Math.min(this.w, this.h) * (e.boss ? 0.2 : 0.13) * this.enemyScale;
+    const base = Math.min(this.w, this.h) * (e.boss ? 0.2 : e.giant ? 0.19 : e.trait === 'swarm' ? 0.09 : e.treasure ? 0.1 : 0.13) * this.enemyScale;
     const t = this.t;
     const hurt = this.flash;
     // body: overlapping wobbling blobs
@@ -461,7 +468,36 @@ export class Renderer {
       }
       ctx.globalAlpha = 1;
     }
+    // trait looks
+    if (e.trait === 'armored' && !e.boss) {
+      ctx.fillStyle = '#9aa3b0'; ctx.strokeStyle = '#4a5260'; ctx.lineWidth = 2;
+      for (const [px, py, w2, h2] of [[-0.5, -0.35, 0.36, 0.26], [0.12, -0.38, 0.36, 0.26], [-0.2, 0.08, 0.42, 0.24]]) { ctx.beginPath(); ctx.rect(px * base, py * base, w2 * base, h2 * base); ctx.fill(); ctx.stroke(); }
+    }
+    if (e.trait === 'warded' && !e.boss) { ctx.strokeStyle = 'rgba(160,220,255,0.7)'; ctx.lineWidth = 2; ctx.beginPath(); for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3 + t * 0.4; ctx.lineTo(Math.cos(a) * base * 0.8, Math.sin(a) * base * 0.7); } ctx.closePath(); ctx.stroke(); }
+    if (e.regen > 0 && (this.game.st.combat.venom || 0) <= 0) { ctx.strokeStyle = `rgba(120,255,160,${0.35 + 0.25 * Math.sin(t * 5)})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, 0, base * (0.75 + 0.05 * Math.sin(t * 5)), 0, Math.PI * 2); ctx.stroke(); }
+    if (e.giant) { ctx.fillStyle = '#2a1830'; for (let i = -2; i <= 2; i++) { ctx.beginPath(); ctx.moveTo(i * base * 0.16 - base * 0.06, -base * 0.48); ctx.lineTo(i * base * 0.16, -base * 0.72); ctx.lineTo(i * base * 0.16 + base * 0.06, -base * 0.48); ctx.fill(); } }
+    if (e.treasure) { const k = Math.max(0, e.flee / 6); ctx.globalAlpha = 0.4 + 0.6 * k; const gg = ctx.createRadialGradient(0, 0, 0, 0, 0, base * 1.3); gg.addColorStop(0, 'rgba(255,215,120,0.9)'); gg.addColorStop(1, 'rgba(255,215,120,0)'); ctx.fillStyle = gg; ctx.beginPath(); ctx.arc(0, 0, base * 1.3, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1; }
+    if (e.ambusher) { ctx.strokeStyle = 'rgba(255,80,80,0.6)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, 0, base * 0.8, 0, Math.PI * 2); ctx.stroke(); }
+    if (e.boss && e.trait === 'enraged') { const rg = ctx.createRadialGradient(0, 0, base * 0.4, 0, 0, base * 1.2); rg.addColorStop(0, 'rgba(255,60,40,0)'); rg.addColorStop(1, `rgba(255,60,40,${0.35 + 0.15 * Math.sin(t * 8)})`); ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(0, 0, base * 1.2, 0, Math.PI * 2); ctx.fill(); }
+    if (e.boss && e.trait === 'mirror') { ctx.strokeStyle = `rgba(220,230,255,${0.5 + 0.3 * Math.sin(t * 3)})`; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.ellipse(0, 0, base * 0.95, base * 0.85, t * 0.3, 0, Math.PI * 2); ctx.stroke(); }
+    if (e.wardOn) { const wg = ctx.createRadialGradient(0, 0, base * 0.6, 0, 0, base * 1.15); wg.addColorStop(0, 'rgba(140,200,255,0)'); wg.addColorStop(0.85, 'rgba(140,200,255,0.35)'); wg.addColorStop(1, 'rgba(200,235,255,0.8)'); ctx.fillStyle = wg; ctx.beginPath(); ctx.arc(0, 0, base * 1.15, 0, Math.PI * 2); ctx.fill(); }
     ctx.restore();
+    this.drawFamiliars(dt);
+  }
+
+  // Witch familiars: little violet spirits circling the foe.
+  drawFamiliars(dt) {
+    const fams = this.game.st.combat.fams || [];
+    if (!fams.length) return;
+    const { ctx } = this, ep = this.enemyPos;
+    fams.forEach((f, i) => {
+      const a = this.t * 3 + i * Math.PI, r = Math.min(this.w, this.h) * 0.16;
+      const x = ep.x + Math.cos(a) * r, y = ep.y + Math.sin(a) * r * 0.5;
+      const g = ctx.createRadialGradient(x, y, 0, x, y, 10);
+      g.addColorStop(0, '#f0d8ff'); g.addColorStop(0.5, '#b070ff'); g.addColorStop(1, 'rgba(176,112,255,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, 10, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#2a1036'; ctx.fillRect(x - 3, y - 2, 1.6, 1.6); ctx.fillRect(x + 1.4, y - 2, 1.6, 1.6);
+    });
   }
 
   drawSlashes(dt) {

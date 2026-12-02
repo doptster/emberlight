@@ -2,7 +2,65 @@
 
 _Last updated by Claude while you were away._
 
-## ✅ New: Storybook menus, always-Push offline, sound
+## ✅ New in v6: classes that truly play differently
+**Dark theme:** the menus are back to a night-time storybook: dark pages, parchment text, ember buttons and serif titles.
+
+**Attack rhythms** (taps faster than your rhythm are buffered, never wasted; Auto uses your class rhythm):
+
+| Path | Rhythm | Signature |
+|---|---|---|
+| ⚔️ Swordsman | 3/s · ×1.8 · physical | Combo +4% per hit (to +100%); halves regeneration at 10+ |
+| 🏯 Samurai | 2/s · ×2.3 | Iaido every 5th hit is a guaranteed crit; a **perfect-draw** tap right as the blade is ready deals ×2 |
+| 🛡️ Crusader | 2.5/s · ×2.5 | Holy cleave every 5th hit (true damage), +40% boss damage, +8s boss timer |
+| 🔮 Mage | 3 bolt charges, 0.7s recharge · ×3.2 · magic | Sparks (×0.3) when empty; Arcane Bolt every 4 bolts |
+| 🧙 Wizard | 4 charges, 0.55s | Bigger Arcane Bolts; Chain Lightning |
+| 🧪 Witch | 3 charges, 0.8s · ×2.2 | Poison bolts (+3 venom), summons familiars, venom stops regeneration |
+| 🗡️ Thief | 7/s · ×0.95 · physical | +12% crit, crits steal gold |
+| 🥷 Assassin | 8/s | Backstab: every 4th hit crits; Ambush: first hit ×4 |
+| 🎭 Trickster | 7/s | Lucky coin (15%): strike again or pay out gold; +50% gold and drops |
+
+**League-style gear:**
+- **The stats:** AD, AP, Attack Speed, Crit Chance, Crit Damage, Armor Pen, Magic Pen, Lethality, Summon Power, Poison Power, Gold Find, Boss Time.
+- **Damage types:** physical hits are reduced by enemy Armor, magic by Magic Resist (`100/(100+resist)` after penetration).
+- **Drops by class:** item stats are weighted toward your weapon family. Your path's favorite stats are marked **★**, and ▲ upgrades are scored for your class.
+- **Old items:** they convert automatically (tap → AD or AP, dps → Summon).
+
+**Skills that reshape attacks:**
+- **Blades:** Cleave (damage carries into the next foe), Riposte, Twin Fang (every attack strikes twice), Consecrate (holy ground fire), Shield Throw (pierces boss wards), Flowing Step.
+- **Bolts:** Split Bolt (each bolt forks into 2), Overload (spend all charges at once), Chain Lightning.
+- **Witch:** Coven (more familiars) and Hex.
+- **Kept:** the existing capstones, including Thousand Cuts, Meteor, Plague, Execute and Jackpot.
+
+Old skill trees are refunded once, with a notice.
+
+**Stage and boss traits:**
+- **By region:**
+
+  | Region | Stages | Trait |
+  |---|---|---|
+  | Ashen Meadow | 1–25 | 🌾 Calm |
+  | Drowned Bells | 26–50 | 💧 Regenerating |
+  | Glass Forest | 51–75 | 🛡️ Armored / 🔮 Warded |
+  | Clockless Tower | 76–100 | 🐜 Swarm (20 small foes) |
+  | Lightless Sea | 101–150 | 🐋 Giants |
+  | The Hush Heart | 151+ | Rotates |
+
+- **Special stages:** ✨ Treasure stages (a Gold Wisp that flees) and ⚠️ Ambush waves (bonus if you clear them in 15s).
+- **Bosses rotate:** 🔰 Shielded (a ward blocks your hits; Kindred, poison, familiars and Shield Throw get through), 😡 Enraged (short timer), 🪞 Mirror (no crit bonus).
+- **Advice:** a badge under the stage name shows the trait. Tap it for the best classes and a tip; it says "✓ you excel" when it's your class. Class cards and the Hero tab show "Strong in".
+- **Offline:** progress follows the traits too. Kindred deal magic damage, and regenerating foes can wall weak Kindred.
+
+**Measured** (balance sim: Auto + 5 taps/s):
+- **Pacing:** after 40 minutes from a fresh start, every advanced class reaches stage 70–80.
+- **Two Dawns in:** after 60 minutes every path reaches 110–124. Fastest through each region:
+  - **Drowned Bells (regen):** Swordsman line.
+  - **Glass Forest:** Samurai, Wizard, Trickster.
+  - **Swarm:** Samurai, Trickster, Assassin.
+  - **Gold:** Trickster by far (5.2e15), then Samurai and Assassin.
+- **Bosses** (equal-build benchmark): Crusader and Witch are fastest on Shielded and Mirror bosses, Samurai on Standard and Enraged.
+- **Known:** the Thief line is slowest to Dawn (about 14–16 min), and base classes trail their advanced forms, by design.
+
+## ✅ Storybook menus, always-Push offline, sound
 - **Menus restyled as a storybook:**
   - cream parchment pages with a subtle paper grain;
   - ink-brown text and rules, sepia buttons with ink outlines, Fraunces serif titles;

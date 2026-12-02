@@ -33,7 +33,8 @@ The world has gone quiet under the **Hush**, a living fog that swallows every li
   - a gentle generative music-box soundtrack that changes with each region.
 
   Use 🔊 in the header, or ☰ More → Sound for volumes.
-- **Storybook look:** parchment menus, ink lines and serif titles to match the Storybook art style.
+- **Class identity:** each class has its own attack rhythm (slow heavy blades, magic bolt charges, fast daggers), League-style gear (AD/AP, penetration, attack speed, lethality, summon/poison) with ★ preferred stats, skills that reshape attacks, and region/boss traits that favour different classes.
+- **Dark storybook menus** to match the Storybook art style.
 - Autosave, plus export/import of your save code. Works on phone and desktop.
 
 ## Art Lab
@@ -60,6 +61,7 @@ Then open http://localhost:8080.
 
 ## Dev tools
 - `node tools/balance-sim.js [minutes] [tapsPerSec] [dawns]`: a headless pacing simulation of a "reasonable player".
+- `node tools/mech.js`: fast mechanics checks (rhythms, damage types, gear, skills, traits).
 - `node tools/e2e.js`: end-to-end checks in headless Chromium (needs Playwright). Screenshots go to `tools/out/`.
 
 ## Code map
@@ -71,6 +73,7 @@ Then open http://localhost:8080.
 | `js/hero-art.js` | Hero sprite drawn in code (front and back), with equipped gear |
 | `js/anim.js` | Attack animations: keyframed poses and easing |
 | `js/kindred-art.js` | The Kindred creatures, their idle life and attacks |
+| `js/traits.js` | Region traits, special stages and boss mechanics |
 | `lab.html`, `js/lab.js`, `js/art-styles.js` | Art Lab: compare art styles side by side |
 | `js/offline.js` | Offline Push/Farm simulation |
 | `js/loot.js` | Gear drops and stats |

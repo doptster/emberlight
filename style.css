@@ -1,23 +1,23 @@
 :root {
-  /* Storybook parchment theme */
-  --bg: #efe1c2;
-  --bg2: #e6d3ad;
-  --card: #f8eed8;
-  --card2: #ecdcb9;
-  --line: #b99a6b;
-  --ink: #3a2818;
-  --text: #3a2818;
-  --muted: #74583d;
-  --ember: #b84a1a;
-  --ember2: #94371a;
-  --good: #3f7a33;
-  --bad: #b3362f;
-  --gold: #8a5e0c;
-  --shard: #5d43a6;
+  /* Dark storybook theme: a night-time book */
+  --bg: #141018;
+  --bg2: #1c1620;
+  --card: #231b28;
+  --card2: #2d2332;
+  --line: #4a3a2e;
+  --ink: #f1e4c8;
+  --text: #f1e4c8;
+  --muted: #b9a68a;
+  --ember: #ffb35c;
+  --ember2: #ff7a3d;
+  --good: #8fe388;
+  --bad: #ff6b6b;
+  --gold: #ffd166;
+  --shard: #b9a6ff;
   --radius: 12px;
   --gutter: 12px;
   --serif: "Fraunces", Georgia, "Times New Roman", serif;
-  color-scheme: light;
+  color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
@@ -304,110 +304,110 @@ textarea { width: 100%; min-height: 90px; background: var(--bg); color: var(--te
 
 
 /* ======================================================================
-   Storybook theme: parchment pages, ink lines, serif titles.
-   Overrides the original dark styles above. The arena stays a night scene.
+   Dark storybook theme: a book read by lantern light. Serif titles, warm
+   ink rules, parchment-coloured text on night pages. Overrides the base
+   styles above; the arena keeps its illustrated night scene.
    ====================================================================== */
 body {
   background-color: var(--bg);
   background-image:
-    radial-gradient(circle at 20% 10%, #fff8e6 0, transparent 45%),
-    radial-gradient(circle at 85% 90%, #e2c99c 0, transparent 50%),
-    repeating-linear-gradient(93deg, rgba(120, 90, 50, .035) 0 2px, transparent 2px 7px),
-    repeating-linear-gradient(-4deg, rgba(120, 90, 50, .03) 0 1px, transparent 1px 5px);
+    radial-gradient(circle at 18% 0%, rgba(255, 179, 92, .07) 0, transparent 40%),
+    radial-gradient(circle at 90% 100%, rgba(185, 166, 255, .05) 0, transparent 45%),
+    repeating-linear-gradient(93deg, rgba(255, 230, 190, .012) 0 2px, transparent 2px 7px);
   background-attachment: fixed;
 }
 h2, h3, h4, .hud-title, .stage-name, .tabs button, .btn, .modal h2, .sname, .cn, .nd-name, .card .nm, .hero-card h3 { font-family: var(--serif); }
-.hud { background: #e9d6ae; border-bottom: 0; box-shadow: 0 1px 0 var(--line), 0 4px 0 -1px #e9d6ae, 0 4px 0 0 var(--line); }
-.hud-title { color: var(--ember2); font-weight: 800; letter-spacing: .3px; }
+.hud { background: #1a1419; border-bottom: 0; box-shadow: 0 1px 0 var(--line), 0 4px 0 -1px #1a1419, 0 4px 0 0 #3a2d24; }
+.hud-title { color: var(--ember); font-weight: 800; letter-spacing: .3px; }
 .hud-item:first-child { color: var(--gold); }
 .hud-item:last-child { color: var(--shard); }
 .panel { background: transparent; border-color: var(--line); }
 
-/* the arena: a framed illustration, light text inside */
-.arena { color: #f6ead8; border: 2px solid var(--ink); box-shadow: 0 0 0 3px #f8eed8, 0 0 0 4px var(--line), 0 8px 18px rgba(60, 35, 15, .25); }
+/* the arena: a framed illustration */
+.arena { color: #f6ead8; border: 2px solid #0a070c; box-shadow: 0 0 0 3px #2a2018, 0 0 0 4px var(--line), 0 10px 24px rgba(0, 0, 0, .5); }
 .enemy-name.boss { color: #ffc1d2; }
 
-/* buttons: sepia ink */
-.btn { background: linear-gradient(180deg, #c45a22, var(--ember2)); color: #fff6e6; border: 1.5px solid #4a2412; box-shadow: inset 0 1px 0 rgba(255, 230, 190, .35), 0 2px 0 #4a2412; font-weight: 700; }
-.btn.ghost { background: var(--card); color: var(--ink); border: 1.5px solid var(--line); box-shadow: 0 1px 0 var(--line); }
-.btn.danger { background: #f3d6cf; color: #7a1f1a; border: 1.5px solid #b3362f; box-shadow: none; }
-.btn.shard { background: linear-gradient(180deg, #7d63c4, #5a3f9e); color: #fbf6ff; border-color: #2e1f5a; box-shadow: 0 2px 0 #2e1f5a; }
-.btn:disabled { filter: grayscale(.6) opacity(.55); }
+/* buttons: ember with an ink edge */
+.btn { background: linear-gradient(180deg, #ffbe6e, #ff8a45); color: #2a1406; border: 1.5px solid #5a2a10; box-shadow: inset 0 1px 0 rgba(255, 240, 210, .45), 0 2px 0 #3a1a08; font-weight: 700; }
+.btn.ghost { background: var(--card2); color: var(--ink); border: 1.5px solid var(--line); box-shadow: 0 1px 0 #0a070c; }
+.btn.danger { background: #4a1c22; color: #ffd6dc; border: 1.5px solid #8a3038; box-shadow: none; }
+.btn.shard { background: linear-gradient(180deg, #cdbdff, #8f78f0); color: #1a1033; border-color: #3a2a7a; box-shadow: 0 2px 0 #241a55; }
+.btn:disabled { filter: grayscale(.7) brightness(.6); }
 
 /* tabs and segmented controls */
 .tabs { background: var(--bg2); border-bottom: 1.5px solid var(--line); }
 .tabs button { color: var(--muted); font-weight: 600; font-size: 14px; }
 .tabs button.active { color: var(--ink); border-bottom: 3px solid var(--ember); font-weight: 800; }
 .mult button, .seg, .info { background: var(--card); color: var(--ink); border-color: var(--line); }
-.mult button.on, .seg.on { background: var(--ember); color: #fff6e6; border-color: var(--ember2); }
+.mult button.on, .seg.on { background: var(--ember); color: #2a1406; border-color: var(--ember2); }
 
 /* cards, slots, boxes */
-.card { background: var(--card); border: 1px solid var(--line); box-shadow: 0 1px 0 rgba(90, 60, 30, .12); }
+.card { background: var(--card); border: 1px solid var(--line); box-shadow: 0 1px 0 #0a070c; }
 .card .ic { background: var(--card2); }
 .card .lv { color: var(--ember); }
-.mbar { background: #dcc69c; }
+.mbar { background: #0006; }
 .slot { background: var(--card); border-color: var(--line); }
 .stat-grid { background: var(--card); }
-.dawn-box { background: linear-gradient(160deg, #efe0ff, #f8eed8); border: 1.5px solid #8f78c9; }
+.dawn-box { background: linear-gradient(160deg, #2e2240, #231b28); border: 1.5px solid #5a4690; }
 .dawn-box .big { color: var(--shard); }
-.adv-box { background: linear-gradient(160deg, #fbe7c4, #f8eed8); border: 1.5px solid #c08a3e; }
+.adv-box { background: linear-gradient(160deg, #3a2a18, #231b28); border: 1.5px solid #7a5a30; }
 .badge { background: var(--bad); color: #fff; }
 .up { color: var(--good); }
 .chip { background: var(--card2); border-color: var(--line); color: var(--ink); }
-textarea { background: #fffaf0; color: var(--ink); border-color: var(--line); }
+textarea { background: #0f0c12; color: var(--ink); border-color: var(--line); }
 
 /* skills */
 .skill { background: var(--card); border: 1.5px solid var(--line); }
 .skill .nm { color: var(--muted); }
-.skill .cd { background: rgba(58, 40, 24, .55); }
-.skill .cdt { color: #fff6e6; text-shadow: 0 1px 2px #2a1a10; }
-.skill.ready { border-color: var(--ember); box-shadow: 0 0 0 1px var(--ember) inset, 0 3px 10px rgba(184, 74, 26, .25); }
+.skill .cd { background: rgba(8, 5, 10, .62); }
+.skill .cdt { color: #fff6e6; text-shadow: 0 1px 2px #000; }
+.skill.ready { border-color: var(--ember); box-shadow: 0 0 0 1px var(--ember) inset, 0 0 12px rgba(255, 179, 92, .25); }
 .skill.active { border-color: var(--good); box-shadow: 0 0 0 1px var(--good) inset; }
-.skill.auto.on { background: #e3f0d6; border-color: var(--good); }
+.skill.auto.on { background: #1f3320; border-color: var(--good); }
 .skill.auto.on .nm { color: var(--good); }
 .dpsline { color: var(--muted); }
 .dpsline b { color: var(--ink); }
 
-/* portraits on warm paper */
-.class-card canvas, .hero-card canvas, .doll .portrait { background: radial-gradient(circle at 50% 80%, #fff6df, #e8d3a8 75%); }
+/* portraits by lantern light */
+.class-card canvas, .hero-card canvas, .doll .portrait { background: radial-gradient(circle at 50% 80%, #3e2e36, #1a1420 75%); }
 .class-card { background: var(--card); border-color: var(--line); color: var(--ink); }
 .class-card .cb { color: var(--muted); }
 .class-card ul { color: var(--ink); }
 .class-card:hover, .class-card:focus-visible { border-color: var(--ember); }
 
 /* skill tree diagram */
-.tree-fig .edge { stroke: #a88a5e; }
-.tree-fig .edge.lit { stroke: var(--ember); filter: none; }
+.tree-fig .edge { stroke: #5a4a3e; }
+.tree-fig .edge.lit { stroke: var(--ember); filter: drop-shadow(0 0 4px rgba(255, 179, 92, .45)); }
 .tn rect:first-child { fill: var(--card); stroke: var(--line); }
-.tn.locked rect:first-child { fill: #e8dcc2; }
-.tn.locked text { opacity: .5; }
-.tn.open rect:first-child { stroke: var(--ember); filter: drop-shadow(0 2px 4px rgba(184, 74, 26, .3)); }
-.tn.ranked rect:first-child { fill: #f7dcc0; stroke: var(--ember); }
-.tn.maxed rect:first-child { fill: #f3d29a; stroke: var(--gold); }
-.tn.sel rect:first-child, .tn:hover rect:first-child, .tn:focus-visible rect:first-child { stroke: var(--ink); }
+.tn.locked rect:first-child { fill: #17121a; }
+.tn.locked text { opacity: .45; }
+.tn.open rect:first-child { stroke: var(--ember); filter: drop-shadow(0 0 6px rgba(255, 179, 92, .35)); }
+.tn.ranked rect:first-child { fill: #3a2a1f; stroke: var(--ember); }
+.tn.maxed rect:first-child { fill: #4a3214; stroke: var(--gold); }
+.tn.sel rect:first-child, .tn:hover rect:first-child, .tn:focus-visible rect:first-child { stroke: #fff6e6; }
 .tn text { fill: var(--ink); }
 .tn .tr { fill: var(--muted); }
-.tn .tb { fill: #dcc69c; }
+.tn .tb { fill: #0008; }
 .tn .tf { fill: var(--ember); }
 .tn.maxed .tf { fill: var(--gold); }
 .node-detail { background: var(--card); border-color: var(--ember); }
 .nd-ic { background: var(--card2); }
-.nd-lock { color: var(--bad); }
+.nd-lock { color: #ffb3b3; }
 
-/* toasts: paper slips; modal: a parchment page */
-.toast { background: #fbf3df; color: var(--ink); border: 1px solid var(--line); box-shadow: 0 6px 16px rgba(60, 35, 15, .3); }
-.modal-back { background: rgba(40, 25, 12, .55); }
-.modal { background: #f8eed8; border: 1.5px solid var(--ink); box-shadow: 0 0 0 4px #f8eed8, 0 0 0 5px var(--line), 0 20px 50px rgba(40, 25, 12, .45); }
+/* toasts and the modal: pages of the night book */
+.toast { background: #221a24f2; color: var(--ink); border: 1px solid var(--line); box-shadow: 0 6px 18px rgba(0, 0, 0, .55); }
+.modal-back { background: rgba(5, 3, 8, .72); }
+.modal { background: #1d1621; border: 1.5px solid #0a070c; box-shadow: 0 0 0 4px #1d1621, 0 0 0 5px var(--line), 0 20px 50px rgba(0, 0, 0, .6); }
 .modal p { color: var(--muted); }
 .modal h2 { color: var(--ink); }
 
 /* art style picker + dev panel */
 .art-btn { background: var(--card); color: var(--ink); }
 .art-btn b { background: var(--card2); }
-.art-btn[aria-pressed="true"] b { background: var(--ember); color: #fff6e6; }
-.dev-badge { background: #3f7a33; color: #fff; }
-.dev-btn { background: #e3f0d6; border-color: #3f7a33; box-shadow: 0 4px 12px rgba(40, 60, 20, .35); }
-.dev-sheet { background: #f3f7e6; border-color: #3f7a33; color: var(--ink); box-shadow: 0 12px 30px rgba(40, 60, 20, .35); }
+.art-btn[aria-pressed="true"] b { background: var(--ember); color: #2a1406; }
+.dev-badge { background: #3a7a3a; color: #dfffd8; }
+.dev-btn { background: #1f3320; border-color: #8fe388; box-shadow: 0 6px 20px rgba(0, 0, 0, .6); }
+.dev-sheet { background: #18231a; border-color: #4a7a4a; color: var(--ink); box-shadow: 0 12px 40px rgba(0, 0, 0, .7); }
 .help { color: var(--muted); }
 .help h4 { color: var(--ink); }
 
@@ -418,3 +418,15 @@ textarea { background: #fffaf0; color: var(--ink); border-color: var(--line); }
 .sound-box input[type=range] { width: 100%; accent-color: var(--ember); height: 28px; }
 .sound-box .mute { display: flex; align-items: center; gap: 8px; font-size: 14px; }
 .sound-box .mute input { width: 18px; height: 18px; accent-color: var(--ember); }
+
+/* ---------- traits & class identity ---------- */
+.trait-badge { margin-top: 4px; border: 1px solid var(--line); background: var(--card2); color: var(--ink); border-radius: 99px; padding: 3px 10px; font-size: 12px; cursor: pointer; font-weight: 600; }
+.trait-badge.mine { border-color: var(--good); color: var(--good); }
+.strong { font-size: 12px; color: var(--muted); margin-top: 4px; }
+.strong b { color: var(--ink); }
+.item-stats .pref { color: var(--gold); }
+.pips { display: inline-flex; gap: 3px; vertical-align: middle; }
+.pips i { width: 10px; height: 10px; border-radius: 50%; border: 1px solid #c9a6ff; background: transparent; display: inline-block; }
+.pips i.on { background: #c9a6ff; box-shadow: 0 0 6px #c9a6ff; }
+.pips i.part { background: conic-gradient(#c9a6ff var(--p), transparent 0); }
+.trait-table { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px 10px; font-size: 13px; margin: 6px 0 10px; }

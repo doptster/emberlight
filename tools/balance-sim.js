@@ -47,8 +47,10 @@ function spendPoints(game) {
 export function runSim({ minutes, tps, seed = 1, state = newState(), log = true, cls = CLS, adv = ADV }) {
   const game = new Game(state, mulberry32(seed));
   if (!game.st.hero.cls || game.st.hero.switchPending) game.chooseClass(cls);
+  game.st.autoTap = true; // most players run Auto and tap on top
   const dt = 0.1;
   const marks = {};
+  const marks2 = {};
   let failTime = -1;
   let fails = 0;
   game.on('bossFail', () => { failTime = game.st.clock; fails++; });
@@ -70,14 +72,18 @@ export function runSim({ minutes, tps, seed = 1, state = newState(), log = true,
     }
     if (game.st.farming && game.st.clock - failTime > 45) game.fightBoss();
     if (Math.floor(game.st.clock * 10) % 50 === 0) {
-      if (game.canAdvance()) game.advanceClass(adv || CLASSES[game.st.hero.cls].advanced[0]);
+      if (adv !== 'none' && game.canAdvance()) game.advanceClass(adv || CLASSES[game.st.hero.cls].advanced[0]);
       spendPoints(game);
     }
+    if (!marks2[game.st.maxStage]) marks2[game.st.maxStage] = (game.st.clock - startClock) / 60;
     for (const m of [10, 20, 30, 40, 50, 60, 70, 80, 100, 120, 150]) {
       if (!marks[m] && game.st.maxStage >= m) marks[m] = ((game.st.clock - startClock) / 60).toFixed(1);
     }
   }
   const s = computeStats(game.st);
+  // minutes spent crossing each themed region
+  const reg = [['regen', 26, 50], ['glass', 51, 75], ['swarm', 76, 100], ['giants', 101, 150]];
+  game.regionMinutes = Object.fromEntries(reg.map(([n, a, b]) => [n, marks2[a] != null && marks2[b] != null ? +(marks2[b] - marks2[a]).toFixed(1) : null]));
   if (log) {
     console.log(`${game.st.hero.cls}/${game.st.hero.adv} minutes=${minutes} tps=${tps} maxStage=${game.st.maxStage} bossFails=${fails}`);
     console.log('stage reached at minute:', JSON.stringify(marks));

@@ -8,6 +8,7 @@ import {
   BASE_OFFLINE_EFF, BASE_OFFLINE_CAP_H,
 } from './data.js';
 import { rollDrop, gearTotals, salvageValue, INVENTORY_CAP_REF, makeItem, familyOf } from './loot.js';
+import { stageTrait, bossTrait, stageCount, isTreasureStage, isAmbushStage } from './traits.js';
 import {
   CLASSES, ADVANCED, ADVANCE_STAGE, AUTO_TAP_RATE, classMods, treeNodes, skillPointsTotal, skillPointsSpent, nodeUnlocked,
 } from './classes.js';
@@ -33,7 +34,7 @@ export function newState() {
     audio: { music: 0.5, sfx: 0.7, muted: false },
     artStyle: 'F',       // Storybook (chosen in the Art Lab); see ☰ More → Art style
     dev: { spBonus: 0 },  // dev-mode only: bonus skill points for testing
-    combat: { combo: 0, lastTapAt: -99, mana: 0, tapCount: 0, venom: 0 },
+    combat: freshCombat(),
     nextItemId: 1,
     shards: 0,
     relics: Object.fromEntries(RELICS.map(r => [r.id, 0])),
@@ -43,6 +44,11 @@ export function newState() {
     autoTapAcc: 0,
     stats: { taps: 0, kills: 0, bosses: 0, goldEarned: 0, playTime: 0, bestStage: 1, crits: 0 },
   };
+}
+
+export function freshCombat() {
+  return { combo: 0, lastTapAt: -99, lastHitAt: -99, mana: 0, tapCount: 0, hits: 0, venom: 0, nextAt: 0, queued: false,
+    charges: 99, bolts: 0, boltCount: 0, holy: 0, carry: 0, burn: null, fams: [], wave: null };
 }
 
 // ---------- formulas ----------
@@ -103,22 +109,34 @@ export function relicCost(id, level) {
 export function skillActive(st, id) { return st.skills[id].activeUntil > st.clock; }
 
 // Aggregate all multipliers. Cheap enough to call every tick.
+// Aggregate all multipliers. Cheap enough to call every tick.
 export function computeStats(st) {
   const g = gearTotals(st);
   const m = classMods(st.hero);
   const R = id => relicLevel(st, id);
+  const hasClass = !!(st.hero && st.hero.cls);
   const allDmg = 1 + 0.3 * R('heart');
-  const dpsMult = allDmg * (1 + 0.4 * R('bond')) * (1 + g.dps) * (1 + 0.05 * st.dawns) *
+  const summonMult = 1 + g.summon;
+  const dpsMult = allDmg * (1 + 0.4 * R('bond')) * summonMult * (1 + 0.05 * st.dawns) *
     (skillActive(st, 'song') ? 2 : 1) * (1 + m.dpsPct) * m.dpsMult;
   let baseDps = 0;
   for (let i = 0; i < KINDRED.length; i++) baseDps += kindredBaseDps(i, st.kindred[i]);
   const dps = baseDps * dpsMult;
 
-  const tapBase = tapBaseDmg(st.tapLevel);
-  const tap = tapBase * allDmg * (1 + g.tap) * (1 + m.tapPct) * m.tapMult + dps * (0.04 + 0.01 * R('echo'));
+  // attack rhythm
+  const kindle = skillActive(st, 'kindle') ? 2 : 1;
+  const mage = m.charges > 0;
+  const rate = (hasClass ? m.atkRate : 5) * (mage ? 1 : 1 + g.aspd) * kindle;
+  const recharge = mage ? m.recharge / (1 + g.aspd) / kindle : 0;
+  const sustained = mage ? Math.min(1 / recharge, 8) : rate; // hits per second when attacking non-stop
+
+  const typeAmp = 1 + (m.dmgType === 'ap' ? g.ap : g.ad);
+  const hitBase = tapBaseDmg(st.tapLevel) * allDmg * typeAmp * (1 + m.tapPct) * m.tapMult * (hasClass ? m.hitMult : 1);
+  // a share of Kindred power flows into your own attacks (spread over your rhythm)
+  const hit = hitBase + dps * (0.2 + 0.05 * R('echo')) / Math.max(1, sustained);
 
   const critChance = Math.min(0.75, 0.03 + g.crit + 0.01 * R('eye') + m.crit);
-  const critMult = 4 + 0.5 * R('sear') + m.critMult;
+  const critMult = 4 + 0.5 * R('sear') + m.critMult + g.critDmg;
   const goldMult = (1 + g.gold) * (1 + 0.3 * R('ash')) * (skillActive(st, 'rain') ? 3 : 1) * (1 + m.goldPct) * m.goldMult;
   const bossTime = BASE_BOSS_TIME + g.boss + 2 * R('steady') + m.bossTime;
   const cdMult = Math.max(0.4, 1 - 0.05 * R('swift') - m.cdPct);
@@ -126,7 +144,34 @@ export function computeStats(st) {
   const bossDmgMult = 1 + m.bossDmgPct;
   const offlineEff = BASE_OFFLINE_EFF + 0.08 * R('watch');
   const offlineCapH = BASE_OFFLINE_CAP_H + 2 * R('long');
-  return { dps, tap, critChance, critMult, goldMult, bossTime, cdMult, dropMult, offlineEff, offlineCapH, bossDmgMult, mods: m };
+  return {
+    dps, tap: hit, hit, rate, recharge, sustained, mage, dmgType: m.dmgType,
+    critChance, critMult, goldMult, bossTime, cdMult, dropMult, offlineEff, offlineCapH, bossDmgMult,
+    arpen: g.arpen, mpen: g.mpen, lethal: g.lethal, poisonMult: 1 + g.poison, summonMult, mods: m,
+  };
+}
+
+// Damage multiplier against a resist after penetration (League-style curve).
+export const resistMult = (resist, pen) => 100 / (100 + Math.max(0, resist * (1 - Math.min(0.9, pen))));
+
+// Enemy description for a stage/position: HP, gold, resists and trait flags.
+export function enemyProfile(stage, idx, judgment = false) {
+  const boss = isBossStage(stage);
+  const t = stageTrait(stage), tm = t.mods || {};
+  if (boss) {
+    const b = bossTrait(stage), bm = b.mods || {};
+    const max = Math.ceil(bossHp(stage) * (bm.hpMult || 1));
+    return { boss: true, trait: b.id, maxHp: max, hp: Math.ceil(max * (judgment ? 0.85 : 1)), goldMult: 1,
+      armor: (tm.armor || 0) * 0.5, mr: (tm.mr || 0) * 0.5, regen: 0, timerMult: bm.timerMult || 1,
+      noCrit: !!bm.noCrit, wardEvery: bm.wardEvery || 0, wardFor: bm.wardFor || 0 };
+  }
+  const count = stageCount(stage);
+  let hpMult = tm.hpMult || 1, goldMult = tm.goldMult || 1, giant = false, treasure = false;
+  if (tm.giantEvery && (idx + 1) % tm.giantEvery === 0) { giant = true; hpMult *= tm.giantHp; goldMult *= tm.giantGold; }
+  if (isTreasureStage(stage) && idx === count - 1) { treasure = true; hpMult *= 3; goldMult *= 10; }
+  const hp = Math.ceil(enemyHp(stage) * hpMult);
+  return { boss: false, trait: t.id, maxHp: hp, hp, goldMult, giant, treasure, armor: tm.armor || 0, mr: tm.mr || 0,
+    regen: tm.regen || 0, critPierce: tm.critPierce || 0, timerMult: 1 };
 }
 
 export function shardsForDawn(st) {
@@ -151,76 +196,145 @@ export class Game {
 
   spawn(delay = 0) {
     const st = this.st;
-    const boss = isBossStage(st.stage);
     const m = this.stats.mods || {};
-    // Crusader capstone: bosses arrive already scorched.
-    const hp = boss ? Math.ceil(bossHp(st.stage) * (m.judgment ? 0.85 : 1)) : enemyHp(st.stage);
-    const maxHp = boss ? bossHp(st.stage) : hp;
+    const prof = enemyProfile(st.stage, st.enemyIdx, !!m.judgment);
     const kindIdx = Math.floor(this.rng() * ENEMY_KINDS.length);
+    const timer = prof.boss ? this.stats.bossTime * prof.timerMult : 0;
     st.enemy = {
-      boss,
-      hp, maxHp,
+      ...prof,
       kind: kindIdx,
-      name: boss ? BOSS_NAMES[(st.stage / BOSS_EVERY - 1) % BOSS_NAMES.length] : ENEMY_KINDS[kindIdx].name,
-      timer: boss ? this.stats.bossTime : 0,
-      maxTimer: boss ? this.stats.bossTime : 0,
+      name: prof.boss ? BOSS_NAMES[(st.stage / BOSS_EVERY - 1) % BOSS_NAMES.length]
+        : prof.treasure ? 'Gold Wisp' : prof.giant ? `Giant ${ENEMY_KINDS[kindIdx].name}` : ENEMY_KINDS[kindIdx].name,
+      timer, maxTimer: timer,
+      flee: prof.treasure ? 6 : 0,
       spawnIn: delay,
       seed: this.rng(),
       ambushed: false,
+      born: st.clock,
+      stepAdded: 0,
     };
+    const c = st.combat;
+    // Ambush wave: the first 6 foes of the stage rush in; clear them in 15s for a bonus.
+    if (!prof.boss && st.enemyIdx === 0 && isAmbushStage(st.stage)) c.wave = { left: 6, until: st.clock + 15 + delay, stage: st.stage };
+    if (c.wave && c.wave.stage === st.stage && c.wave.left > 0 && !prof.boss) { st.enemy.hp = st.enemy.maxHp = Math.ceil(st.enemy.maxHp * 0.5); st.enemy.ambusher = true; }
     // Witch capstone: half the venom spreads to the next enemy.
-    if (st.combat) st.combat.venom = m.plague ? Math.floor(st.combat.venom / 2) : 0;
+    c.venom = m.plague ? Math.floor(c.venom / 2) : 0;
+    c.burn = null;
     this.emit('spawn', st.enemy);
   }
 
-  // One hero attack. `auto` marks taps from Auto-tap or Kindle.
+  // A tap: attack now if your rhythm allows, else buffer one attack.
   tap(x, y, auto = false) {
-    const st = this.st, e = st.enemy, c = st.combat, m = this.stats.mods;
+    const st = this.st, e = st.enemy, c = st.combat;
     if (!auto) st.stats.taps++;
     if (!e || e.hp <= 0) return 0;
-    // Tapping during the brief respawn gap brings the next enemy in at once,
-    // so fast tappers never lose taps.
+    // Tapping during the brief respawn gap brings the next enemy in at once.
     if (e.spawnIn > 0) e.spawnIn = 0;
-    c.tapCount++;
+    if (st.clock + 1e-9 >= c.nextAt) return this.attack(x, y, auto);
+    if (!auto) c.queued = true;
+    return 0;
+  }
 
-    let mult = 1;
-    let crit = this.rng() < this.stats.critChance;
-    let special = null;
-    // Swordsman: Combo
+  // Perform one attack in the class's own way.
+  attack(x = null, y = null, auto = false, buffered = false) {
+    const st = this.st, c = st.combat, s = this.stats, m = s.mods;
+    // Samurai perfect draw: a manual tap right as the blade is ready.
+    const perfect = !auto && !buffered && m.perfect > 0 && c.nextAt > 0 && st.clock - c.nextAt <= m.perfect;
+    c.tapCount++;
+    if (s.mage) {
+      const bolt = c.charges >= 1;
+      c.nextAt = st.clock + (bolt ? 0.12 : 1 / s.rate);
+      return bolt ? this.castBolt(x, y, auto) : this.strike(x, y, auto, { spark: true });
+    }
+    c.nextAt = st.clock + 1 / Math.max(0.5, s.rate);
+    return this.strike(x, y, auto, { perfect });
+  }
+
+  // One physical/magic strike, with all class mechanics.
+  strike(x, y, auto, o = {}) {
+    const st = this.st, e = st.enemy, c = st.combat, s = this.stats, m = s.mods;
+    if (!e || e.hp <= 0) return 0;
+    c.hits++;
+    let mult = o.spark ? m.sparkMult : 1;
+    let crit = this.rng() < s.critChance;
+    let special = o.spark ? 'spark' : null;
+    // Swordsman: Combo builds per hit
     if (m.comboMax > 0) {
-      c.combo = st.clock - c.lastTapAt <= 1.2 ? Math.min(m.comboMax, c.combo + 1) : 1;
-      mult *= 1 + 0.02 * c.combo;
-      // Swordsman capstone: every 10th stack spins for 5× tap damage.
+      c.combo = st.clock - c.lastHitAt <= 1.2 ? Math.min(m.comboMax, c.combo + 1) : 1;
+      mult *= 1 + m.comboStep * c.combo;
       if (m.whirlwind && c.combo > 0 && c.combo % 10 === 0) special = 'whirl';
     }
-    c.lastTapAt = st.clock;
-    // Samurai: Iaido
-    if (m.iaidoEvery > 0 && c.tapCount % m.iaidoEvery === 0) { crit = true; mult *= m.cuts ? 6 : 2; special = 'iaido'; }
-    // Assassin: Ambush
+    c.lastHitAt = st.clock; c.lastTapAt = st.clock;
+    if (m.riposte && c.hits % m.riposte === 0) { mult *= 3; special = 'riposte'; }
+    if (m.iaidoEvery > 0 && c.hits % m.iaidoEvery === 0) { crit = true; mult *= m.cuts ? 3 : 1.25; special = 'iaido'; }
+    if (m.backstab && c.hits % m.backstab === 0) { crit = true; special = special || 'backstab'; }
     if (m.ambush > 0 && !e.ambushed) { e.ambushed = true; crit = true; mult *= m.ambush; special = 'ambush'; }
+    if (o.perfect) { mult *= 2; special = special || 'perfect'; }
+    if (e.noCrit && crit) { crit = false; this.emit('mirror'); }
+    const per = s.hit * mult * (crit ? s.critMult : 1);
+    let total = 0;
+    const swings = m.twin && !o.spark ? 2 : 1;
+    for (let i = 0; i < swings; i++) {
+      const sc = i === 0 ? crit : (!e.noCrit && this.rng() < s.critChance);
+      const d = swings === 2 ? s.hit * mult * (sc ? s.critMult : 1) * 0.6 : per;
+      total += this.damage(d, { type: o.spark ? 'ap' : s.dmgType, crit: sc, source: 'hit' });
+      if (sc) this.onCrit(e);
+    }
+    this.emit('hit', { dmg: total || per, crit, x, y, auto, special, blocked: total === 0 && per > 0 });
+    // after-effects
+    if (m.cleave) c.carry += per * m.cleave;
+    if (m.consecrate) c.burn = { dps: per * m.consecrate, until: st.clock + 3 };
+    if (m.holyCharge) {
+      c.holy++;
+      if (c.holy >= m.holyCharge) { c.holy = 0; const hd = s.hit * 2.5; this.damage(hd, { type: 'true', source: 'hit', pierce: true }); this.emit('hit', { dmg: hd, crit: true, x: null, y: null, auto, special: 'holy' }); }
+    }
+    if (m.shieldThrow && c.hits % m.shieldThrow === 0) { const td = s.hit * 2; this.damage(td, { type: 'true', source: 'hit', pierce: true }); this.emit('hit', { dmg: td, crit: false, x: null, y: null, auto, special: 'throw' }); }
+    if (special === 'whirl') { const spin = s.hit * 5; this.damage(spin, { type: s.dmgType, crit: true, source: 'hit' }); this.emit('hit', { dmg: spin, crit: true, x: null, y: null, auto, special: 'whirl' }); }
+    if (m.lucky && !o.lucky && this.rng() < m.lucky) {
+      if (this.rng() < 0.5) this.strike(x, y, auto, { lucky: true });
+      else { const g = Math.ceil(goldFor(st.stage, false) * Math.max(0.05, m.pickpocket) * 5 * s.goldMult); st.gold += g; st.stats.goldEarned += g; this.emit('lucky', g); }
+    }
+    return total;
+  }
 
-    const dmg = this.stats.tap * mult * (crit ? this.stats.critMult : 1);
-    if (crit) {
-      st.stats.crits++;
-      // Thief: Pickpocket
-      if (m.pickpocket > 0) {
-        const g = Math.ceil(goldFor(st.stage, false) * m.pickpocket * this.stats.goldMult);
-        st.gold += g; st.stats.goldEarned += g;
-        // Thief capstone: occasionally lift a piece of gear too.
-        if (m.purse && this.rng() < 0.01) this.addItem(makeItem(st.stage, this.rng, false, familyOf(st)));
+  onCrit(e) {
+    const st = this.st, s = this.stats, m = s.mods;
+    st.stats.crits++;
+    if (m.pickpocket > 0) {
+      const g = Math.ceil(goldFor(st.stage, false) * m.pickpocket * s.goldMult);
+      st.gold += g; st.stats.goldEarned += g;
+      if (m.purse && this.rng() < 0.01) this.addItem(makeItem(st.stage, this.rng, false, familyOf(st)));
+    }
+    if (m.shadowstep && e && e.boss && e.stepAdded < 5) { e.timer += 1; e.stepAdded += 1; }
+  }
+
+  // Mage family: spend a charge on a bolt.
+  castBolt(x, y, auto) {
+    const st = this.st, e = st.enemy, c = st.combat, s = this.stats, m = s.mods;
+    if (!e || e.hp <= 0) return 0;
+    const max = m.charges;
+    let spend = 1, mult = 1, special = 'cast';
+    if (m.overload && c.charges >= max - 1e-6 && max > 1) { spend = Math.floor(c.charges); mult = 1.6 * spend; special = 'overload'; }
+    c.charges -= spend;
+    c.hits++;
+    let crit = this.rng() < s.critChance;
+    if (e.noCrit && crit) { crit = false; this.emit('mirror'); }
+    const dmg = s.hit * mult * (crit ? s.critMult : 1);
+    const dealt = this.damage(dmg, { type: 'ap', crit, source: 'hit' });
+    if (crit) this.onCrit(e);
+    this.emit('hit', { dmg: dealt || dmg, crit, x, y, auto, special, blocked: dealt === 0 });
+    if (m.split) for (let i = 0; i < m.split; i++) { const f = s.hit * 0.35; this.damage(f, { type: 'ap', source: 'hit' }); this.emit('hit', { dmg: f, crit: false, x: null, y: null, auto: true, special: 'split' }); }
+    if (m.chain) { c.carry += dmg * 0.5 * m.chain; this.damage(dmg * 0.2 * m.chain, { type: 'ap', source: 'hit' }); }
+    if (m.poisonBolt) c.venom = Math.min(m.venomMax, c.venom + m.poisonBolt);
+    if (m.familiarEvery) {
+      c.boltCount++;
+      if (c.boltCount % m.familiarEvery === 0) {
+        c.fams.push({ until: st.clock + 8, born: st.clock });
+        while (c.fams.length > m.familiars) c.fams.shift();
+        this.emit('familiar', c.fams.length);
       }
     }
-    // Witch: Venom
-    if (m.venomMax > 0) c.venom = Math.min(m.venomMax, c.venom + 1);
-    this.damage(dmg);
-    this.emit('hit', { dmg, crit, x, y, auto, special });
-    if (special === 'whirl') {
-      const spin = this.stats.tap * 5;
-      this.damage(spin);
-      this.emit('hit', { dmg: spin, crit: true, x: null, y: null, auto, special: 'whirl' });
-    }
-
-    // Mage: Mana -> Arcane Bolt
+    // Mana -> Arcane Bolt
     if (m.manaGain > 0) {
       c.mana += m.manaGain;
       if (c.mana >= 100) {
@@ -228,34 +342,46 @@ export class Game {
         const cur = st.enemy;
         if (cur && cur.hp > 0 && cur.spawnIn <= 0) {
           c.bolts = (c.bolts || 0) + 1;
-          // Wizard capstone: every 5th bolt is a Meteor.
           const meteor = m.meteor && c.bolts % 5 === 0;
-          const casts = 1 + (m.echo && this.rng() < m.echo ? 1 : 0); // Mage capstone: Arcane Echo
+          const casts = 1 + (m.echo && this.rng() < m.echo ? 1 : 0);
           for (let i = 0; i < casts; i++) {
-            const bolt = this.stats.tap * m.boltMult * (meteor ? 3 : 1);
-            this.damage(bolt);
+            const bolt = s.hit / Math.max(1, m.hitMult) * m.boltMult * (meteor ? 3 : 1);
+            this.damage(bolt, { type: 'ap', crit: true, source: 'hit' });
             this.emit('hit', { dmg: bolt, crit: true, x: null, y: null, auto, special: meteor ? 'meteor' : i ? 'echo' : 'bolt' });
           }
         }
       }
     }
-    return dmg;
+    return dealt;
   }
 
-  damage(dmg) {
+  // Apply damage through resistances, wards and bonuses. Returns damage dealt.
+  // o: { type: 'ad'|'ap'|'true', crit, source: 'hit'|'dps'|'venom'|'fam'|'burn'|'carry', pierce }
+  damage(dmg, o = {}) {
     const e = this.st.enemy;
-    if (!e || e.hp <= 0) return;
-    e.hp -= e.boss ? dmg * this.stats.bossDmgMult : dmg;
+    if (!e || e.hp <= 0) return 0;
+    const s = this.stats;
+    if (o.source === 'hit' && e.wardOn && !o.pierce) { this.emit('blocked'); return 0; }
+    let d = dmg;
+    const type = o.type || 'ap';
+    if (type === 'ad') d *= resistMult(e.armor || 0, s.arpen + (o.crit ? e.critPierce || 0 : 0));
+    else if (type === 'ap') d *= resistMult(e.mr || 0, s.mpen);
+    if (e.boss || e.giant) d *= (e.boss ? s.bossDmgMult : (s.mods.bossDmgPct > 0.3 ? s.bossDmgMult : 1)) * (1 + s.lethal);
+    e.hp -= d;
     // Assassin capstone: finish off weakened enemies.
-    const ex = this.stats.mods && this.stats.mods.execute;
+    const ex = s.mods && s.mods.execute;
     if (ex && !e.boss && e.hp > 0 && e.hp < e.maxHp * ex) { e.hp = 0; this.emit('execute'); }
-    if (e.hp <= 0) this.kill();
+    if (e.hp <= 0) {
+      if (s.mods.cleave && o.source === 'hit') this.st.combat.carry += -e.hp;
+      this.kill();
+    }
+    return d;
   }
 
   kill() {
     const st = this.st, e = st.enemy;
     e.hp = 0;
-    let gold = Math.ceil(goldFor(st.stage, e.boss) * this.stats.goldMult);
+    let gold = Math.ceil(goldFor(st.stage, e.boss) * this.stats.goldMult * (e.goldMult || 1));
     // Trickster capstone
     if (this.stats.mods && this.stats.mods.jackpot && this.rng() < 0.01) { gold *= 25; this.emit('jackpot', gold); }
     st.gold += gold;
@@ -263,15 +389,26 @@ export class Game {
     st.stats.kills++;
     this.emit('kill', { gold, boss: e.boss, name: e.name });
 
-    const item = rollDrop(st, this.stats, e.boss, this.rng);
+    const item = e.treasure ? makeItem(st.stage, this.rng, true, familyOf(st)) : rollDrop(st, this.stats, e.boss, this.rng);
     if (item) this.addItem(item);
+    if (e.treasure) this.emit('treasure', gold);
+    const w = st.combat.wave;
+    if (w && e.ambusher && w.left > 0) {
+      w.left--;
+      if (w.left === 0 && st.clock <= w.until) {
+        const bonus = Math.ceil(goldFor(st.stage, false) * 15 * this.stats.goldMult);
+        st.gold += bonus; st.stats.goldEarned += bonus;
+        this.addItem(makeItem(st.stage, this.rng, false, familyOf(st)));
+        this.emit('ambushWon', bonus);
+      }
+    }
 
     if (e.boss) {
       st.stats.bosses++;
       this.advance();
     } else {
       st.enemyIdx++;
-      if (st.enemyIdx >= ENEMIES_PER_STAGE) {
+      if (st.enemyIdx >= stageCount(st.stage)) {
         st.enemyIdx = 0;
         if (!st.farming) this.advance();
       }
@@ -317,25 +454,35 @@ export class Game {
     st.clock += dt;
     st.stats.playTime += dt;
     this.stats = computeStats(st);
+    const s = this.stats, m = s.mods, c = st.combat;
+    // mage charges recharge
+    if (s.mage) c.charges = Math.min(m.charges, (c.charges > m.charges ? m.charges : c.charges) + dt / s.recharge);
     const e = st.enemy;
     if (!e) { this.spawn(); return; }
     if (e.spawnIn > 0) { e.spawnIn -= dt; return; }
+    // carried damage (Cleave, Chain Lightning) lands as the next foe arrives
+    if (c.carry > 0) { const carry = c.carry; c.carry = 0; this.damage(carry, { type: 'true', source: 'carry' }); if (st.enemy !== e) return; }
+    // boss ward phases
+    if (e.wardEvery) { const ph = (st.clock - e.born + e.wardEvery - 2) % e.wardEvery; const on = ph < e.wardFor; if (on !== !!e.wardOn) { e.wardOn = on; this.emit('ward', on); } }
 
-    if (this.stats.dps > 0) this.damage(this.stats.dps * dt);
-    const c = st.combat;
-    if (c.venom > 0 && st.enemy === e && e.hp > 0) this.damage(this.stats.tap * this.stats.mods.venomPct * c.venom * dt);
+    if (s.dps > 0) this.damage(s.dps * dt, { type: 'ap', source: 'dps' });
+    if (st.enemy === e && c.venom > 0 && e.hp > 0) this.damage(s.hit * m.venomPct * c.venom * s.poisonMult * dt, { type: 'ap', source: 'venom' });
+    if (st.enemy === e && c.burn && c.burn.until > st.clock && e.hp > 0) this.damage(c.burn.dps * dt, { type: 'true', source: 'burn' });
+    c.fams = c.fams.filter(f => f.until > st.clock);
+    if (st.enemy === e && c.fams.length && e.hp > 0) this.damage(s.hit * 0.45 * (1 + m.famPct) * s.summonMult * c.fams.length * dt, { type: 'ap', source: 'fam' });
+    // regeneration (stopped by venom, halved by a big Combo)
+    if (st.enemy === e && e.regen > 0 && e.hp > 0 && c.venom <= 0) e.hp = Math.min(e.maxHp, e.hp + e.maxHp * e.regen * dt * (c.combo >= 10 ? 0.5 : 1));
 
-    const rate = (skillActive(st, 'kindle') ? 10 : 0) + (st.autoTap && st.hero.cls ? AUTO_TAP_RATE : 0);
-    if (rate > 0) {
-      st.autoTapAcc += dt * rate;
-      while (st.autoTapAcc >= 1) {
-        st.autoTapAcc -= 1;
-        this.tap(null, null, true);
-      }
-    }
-    if (c.combo > 0 && st.clock - c.lastTapAt > 1.2) c.combo = 0;
+    // buffered taps, Auto and Kindle
+    if (c.queued && st.clock >= c.nextAt) { c.queued = false; this.attack(null, null, false, true); }
+    if ((st.autoTap || skillActive(st, 'kindle')) && st.hero.cls && st.clock >= c.nextAt) this.attack(null, null, true);
+    if (c.combo > 0 && st.clock - c.lastHitAt > 1.2) c.combo = 0;
 
     const cur = st.enemy;
+    if (cur === e && e.treasure && e.hp > 0) {
+      e.flee -= dt;
+      if (e.flee <= 0) { this.emit('treasureFled'); st.enemyIdx++; if (st.enemyIdx >= stageCount(st.stage)) { st.enemyIdx = 0; if (!st.farming) this.advance(); } this.spawn(RESPAWN_DELAY); return; }
+    }
     if (cur === e && e.boss && e.hp > 0) {
       e.timer -= dt;
       if (e.timer <= 0) this.bossFailed();
@@ -382,8 +529,8 @@ export class Game {
     if (id === 'burst') {
       const e = st.enemy;
       if (e && e.spawnIn <= 0) {
-        const dmg = this.stats.tap * 25 + this.stats.dps * 5;
-        this.damage(dmg);
+        const dmg = this.stats.hit * this.stats.sustained * 5 + this.stats.dps * 5;
+        this.damage(dmg, { type: 'true', source: 'hit', pierce: true });
         this.emit('hit', { dmg, crit: true, x: null, y: null, burst: true });
       }
     }
@@ -457,7 +604,7 @@ export class Game {
     if (hero.cls !== id) { hero.adv = null; hero.tree = {}; }
     hero.cls = id;
     hero.switchPending = false;
-    this.st.combat = { combo: 0, lastTapAt: -99, mana: 0, tapCount: 0, venom: 0 };
+    this.st.combat = freshCombat();
     this.refresh();
     this.emit('class', id);
     return true;
@@ -532,7 +679,7 @@ export class Game {
     st.kindred = KINDRED.map(() => 0);
     st.hero.tree = {};
     st.hero.switchPending = true;
-    st.combat = { combo: 0, lastTapAt: -99, mana: 0, tapCount: 0, venom: 0 };
+    st.combat = freshCombat();
     for (const s of Object.values(st.skills)) { s.readyAt = 0; s.activeUntil = 0; }
     // A small head start so Dawn Stride stages are beatable.
     if (st.stage > 1) st.gold = goldFor(st.stage, false) * 40;

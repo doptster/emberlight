@@ -70,10 +70,10 @@ export const SKILLS = [
 ];
 
 export const RARITIES = [
-  { id: 'common', name: 'Common', color: '#6b5a48', weight: 70, mult: 1,   stats: 1 },
-  { id: 'rare',   name: 'Rare',   color: '#1f62b0', weight: 22, mult: 1.8, stats: 2 },
-  { id: 'epic',   name: 'Epic',   color: '#7a3fb8', weight: 7,  mult: 3,   stats: 2 },
-  { id: 'mythic', name: 'Mythic', color: '#b8640a', weight: 1,  mult: 5,   stats: 3 },
+  { id: 'common', name: 'Common', color: '#c9c2b8', weight: 70, mult: 1,   stats: 1 },
+  { id: 'rare',   name: 'Rare',   color: '#6fb7ff', weight: 22, mult: 1.8, stats: 2 },
+  { id: 'epic',   name: 'Epic',   color: '#c58cff', weight: 7,  mult: 3,   stats: 2 },
+  { id: 'mythic', name: 'Mythic', color: '#ffb347', weight: 1,  mult: 5,   stats: 3 },
 ];
 
 // RPG gear. Each slot has a guaranteed primary stat; rarer items roll extras.
